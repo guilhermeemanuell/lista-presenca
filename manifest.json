@@ -1,7 +1,7 @@
 {
   "name": "Lista de Presença",
   "short_name": "Presença",
-  "description": "PWA de controle de presença com armazenamento local, sincronização em repositório privado no GitHub e exportação JSON.",
+  "description": "Controle de presença com armazenamento local e backup automático em repositório privado do GitHub.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -10,16 +10,22 @@
   "orientation": "any",
   "icons": [
     {
-      "src": "./favicon.png",
+      "src": "./icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
-      "src": "./favicon.png",
+      "src": "./icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#4f46e5">
+    <meta name="robots" content="noindex, nofollow">
     <title>Lista de Presença</title>
     <link rel="manifest" href="manifest.json">
     <link rel="icon" type="image/png" href="favicon.png">
@@ -137,7 +138,7 @@
                 <button class="modal-close" onclick="fecharModal('modalConfig')">&times;</button>
             </div>
             <p class="modal-help">
-                O título base, os nomes, as justificativas e o token ficam armazenados apenas no seu navegador e sincronizados com o seu repositório privado no GitHub.
+                Os dados ficam no seu navegador e são salvos como um arquivo JSON no seu repositório privado. O token fica guardado somente neste navegador e nunca é enviado ao repositório.
             </p>
             <div class="form-group">
                 <label for="inputTituloBase">Título Base (dado pessoal)</label>
@@ -163,7 +164,7 @@
                 </div>
             </div>
             <div class="form-group">
-                <label for="inputGithubToken">Token Unitário (Fine-grained PAT com Contents: Read &amp; Write)</label>
+                <label for="inputGithubToken">Token de acesso (Fine-grained PAT com Contents: Read &amp; Write)</label>
                 <div class="token-input-wrapper">
                     <input type="password" id="inputGithubToken" class="form-input" autocomplete="off" placeholder="github_pat_...">
                     <button type="button" class="btn btn-outline btn-toggle-token" id="btnToggleToken" onclick="alternarVisibilidadeToken()">Mostrar</button>

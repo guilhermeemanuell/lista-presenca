@@ -9,9 +9,11 @@ let config = {
     tituloBase: "",
     datasManual: "",
     tiposManual: {},
-    firebaseApiKey: "",
-    firebaseProjectId: "",
-    firebaseDocPath: "registros_privados/presenca",
+    githubOwner: "",
+    githubRepo: "",
+    githubBranch: "main",
+    githubPath: "dados/presenca.json",
+    githubToken: "",
     autoSyncNuvem: true
 };
 
@@ -76,23 +78,32 @@ function registrarServiceWorker() {
     }
 }
 
+const GITHUB_API = 'https://api.github.com';
+const ATRASO_AUTO_BACKUP_MS = 5000;
+let ultimoShaNuvem = null;
+let envioEmAndamento = false;
+let envioPendente = false;
+let backupPendenteOffline = false;
+let ultimoErroNuvem = '';
+
 function atualizarStatusNuvem(estado, textoCustomizado = null) {
     const el = document.getElementById('statusNuvem');
     if (!el) return;
     el.classList.remove('cloud-offline', 'cloud-syncing', 'cloud-synced', 'cloud-error');
     if (estado === 'syncing') {
         el.classList.add('cloud-syncing');
-        el.textContent = textoCustomizado || 'Nuvem: sincronizando...';
+        el.textContent = textoCustomizado || 'GitHub: sincronizando...';
     } else if (estado === 'synced') {
         el.classList.add('cloud-synced');
-        el.textContent = textoCustomizado || 'Nuvem: sincronizado';
+        el.textContent = textoCustomizado || 'GitHub: sincronizado';
     } else if (estado === 'error') {
         el.classList.add('cloud-error');
-        el.textContent = textoCustomizado || 'Nuvem: erro ao sincronizar';
+        el.textContent = textoCustomizado || 'GitHub: erro ao sincronizar';
     } else {
         el.classList.add('cloud-offline');
-        el.textContent = textoCustomizado || 'Nuvem: não configurada';
+        el.textContent = textoCustomizado || 'GitHub: não configurado';
     }
+    el.title = estado === 'error' ? ultimoErroNuvem : '';
 }
 
 function carregarChavesNuvemLocais() {
@@ -100,46 +111,95 @@ function carregarChavesNuvemLocais() {
         const raw = localStorage.getItem(CHAVE_STORAGE_CHAVES);
         if (!raw) return;
         const parsed = JSON.parse(raw);
-        config.firebaseApiKey = String(parsed.firebaseApiKey || '').trim();
-        config.firebaseProjectId = String(parsed.firebaseProjectId || '').trim();
-        config.firebaseDocPath = String(parsed.firebaseDocPath || 'registros_privados/presenca').trim();
+        config.githubOwner = String(parsed.githubOwner || '').trim();
+        config.githubRepo = String(parsed.githubRepo || '').trim();
+        config.githubBranch = String(parsed.githubBranch || 'main').trim();
+        config.githubPath = String(parsed.githubPath || 'dados/presenca.json').trim();
+        config.githubToken = String(parsed.githubToken || '').trim();
         config.autoSyncNuvem = parsed.autoSyncNuvem !== false;
     } catch (e) {
-        console.warn('Erro ao ler chaves locais:', e);
+        console.warn('Erro ao ler configuração local do GitHub:', e);
     }
 }
 
 function salvarChavesNuvemLocais() {
     const payload = {
-        firebaseApiKey: String(config.firebaseApiKey || '').trim(),
-        firebaseProjectId: String(config.firebaseProjectId || '').trim(),
-        firebaseDocPath: String(config.firebaseDocPath || 'registros_privados/presenca').trim(),
+        githubOwner: String(config.githubOwner || '').trim(),
+        githubRepo: String(config.githubRepo || '').trim(),
+        githubBranch: String(config.githubBranch || 'main').trim(),
+        githubPath: String(config.githubPath || 'dados/presenca.json').trim(),
+        githubToken: String(config.githubToken || '').trim(),
         autoSyncNuvem: config.autoSyncNuvem !== false
     };
     localStorage.setItem(CHAVE_STORAGE_CHAVES, JSON.stringify(payload));
 }
 
+function caminhoGithubNormalizado() {
+    return String(config.githubPath || '').trim().replace(/^\/+|\/+$/g, '');
+}
+
 function nuvemConfigurada() {
-    const caminho = String(config.firebaseDocPath || '').trim().replace(/^\/+|\/+$/g, '');
-    const partes = caminho.split('/').filter(Boolean);
     return Boolean(
-        String(config.firebaseApiKey || '').trim() &&
-        String(config.firebaseProjectId || '').trim() &&
-        partes.length >= 2 &&
-        partes.length % 2 === 0
+        String(config.githubOwner || '').trim() &&
+        String(config.githubRepo || '').trim() &&
+        String(config.githubToken || '').trim() &&
+        caminhoGithubNormalizado()
     );
 }
 
-function montarUrlDocumentoFirestore() {
-    const projectId = encodeURIComponent(String(config.firebaseProjectId || '').trim());
-    const apiKey = encodeURIComponent(String(config.firebaseApiKey || '').trim());
-    const docPath = String(config.firebaseDocPath || '')
-        .trim()
-        .replace(/^\/+|\/+$/g, '')
-        .split('/')
-        .map(segmento => encodeURIComponent(segmento))
-        .join('/');
-    return `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/${docPath}?key=${apiKey}`;
+function montarUrlRepoGithub() {
+    return `${GITHUB_API}/repos/${encodeURIComponent(String(config.githubOwner).trim())}/${encodeURIComponent(String(config.githubRepo).trim())}`;
+}
+
+function montarUrlConteudoGithub(comRef = true) {
+    const segmentos = caminhoGithubNormalizado().split('/').filter(Boolean).map(encodeURIComponent).join('/');
+    let url = `${montarUrlRepoGithub()}/contents/${segmentos}`;
+    const branch = String(config.githubBranch || '').trim();
+    if (comRef && branch) url += `?ref=${encodeURIComponent(branch)}`;
+    return url;
+}
+
+function cabecalhosGithub(extras = {}) {
+    return {
+        'Accept': 'application/vnd.github+json',
+        'Authorization': `Bearer ${String(config.githubToken).trim()}`,
+        'X-GitHub-Api-Version': '2022-11-28',
+        ...extras
+    };
+}
+
+function mensagemErroGithub(status) {
+    switch (status) {
+        case 401: return 'Token inválido, expirado ou revogado.';
+        case 403: return 'Sem permissão (o token precisa de Contents: Read and write neste repositório) ou limite de requisições atingido.';
+        case 404: return 'Repositório, branch ou caminho não encontrado (ou o token não tem acesso a este repositório).';
+        case 409:
+        case 422: return 'Conflito de versão no GitHub. Tente sincronizar novamente.';
+        default: return `Erro do GitHub (HTTP ${status}).`;
+    }
+}
+
+class ErroGithub extends Error {
+    constructor(status) {
+        super(mensagemErroGithub(status));
+        this.status = status;
+    }
+}
+
+function textoParaBase64(texto) {
+    const bytes = new TextEncoder().encode(texto);
+    let binario = '';
+    const bloco = 0x8000;
+    for (let i = 0; i < bytes.length; i += bloco) {
+        binario += String.fromCharCode.apply(null, bytes.subarray(i, i + bloco));
+    }
+    return btoa(binario);
+}
+
+function base64ParaTexto(base64) {
+    const binario = atob(String(base64).replace(/\s/g, ''));
+    const bytes = Uint8Array.from(binario, c => c.charCodeAt(0));
+    return new TextDecoder('utf-8').decode(bytes);
 }
 
 function montarPayloadDadosPrivados() {
@@ -158,35 +218,117 @@ function montarPayloadDadosPrivados() {
     };
 }
 
+// Lê o arquivo do repositório. Retorna { existe, sha, conteudo }.
+async function lerArquivoGithub() {
+    const resp = await fetch(montarUrlConteudoGithub(true), {
+        headers: cabecalhosGithub(),
+        cache: 'no-store'
+    });
+
+    if (resp.status === 404) {
+        // 404 pode ser "arquivo ainda não existe" ou "repositório inacessível": confirma o repositório.
+        const repo = await fetch(montarUrlRepoGithub(), { headers: cabecalhosGithub(), cache: 'no-store' });
+        if (!repo.ok) throw new ErroGithub(repo.status);
+        return { existe: false, sha: null, conteudo: null };
+    }
+    if (!resp.ok) throw new ErroGithub(resp.status);
+
+    const dados = await resp.json();
+    if (Array.isArray(dados)) throw new Error('O caminho informado é uma pasta, não um arquivo.');
+
+    let texto;
+    if (dados.content && dados.encoding === 'base64') {
+        texto = base64ParaTexto(dados.content);
+    } else {
+        // Arquivos acima de 1 MB não vêm em base64: busca o conteúdo bruto.
+        const bruto = await fetch(montarUrlConteudoGithub(true), {
+            headers: cabecalhosGithub({ 'Accept': 'application/vnd.github.raw+json' }),
+            cache: 'no-store'
+        });
+        if (!bruto.ok) throw new ErroGithub(bruto.status);
+        texto = await bruto.text();
+    }
+    return { existe: true, sha: dados.sha, conteudo: texto };
+}
+
+async function gravarArquivoGithub() {
+    const conteudo = JSON.stringify(montarPayloadDadosPrivados(), null, 2);
+    const base64 = textoParaBase64(conteudo);
+    const branch = String(config.githubBranch || '').trim();
+
+    for (let tentativa = 0; tentativa < 2; tentativa++) {
+        if (!ultimoShaNuvem) {
+            const atual = await lerArquivoGithub();
+            ultimoShaNuvem = atual.existe ? atual.sha : null;
+        }
+
+        const corpo = {
+            message: `Backup automático da lista de presença (${new Date().toISOString()})`,
+            content: base64
+        };
+        if (branch) corpo.branch = branch;
+        if (ultimoShaNuvem) corpo.sha = ultimoShaNuvem;
+
+        const resp = await fetch(montarUrlConteudoGithub(false), {
+            method: 'PUT',
+            headers: cabecalhosGithub({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify(corpo)
+        });
+
+        if (resp.ok) {
+            const resultado = await resp.json();
+            ultimoShaNuvem = resultado?.content?.sha || null;
+            return;
+        }
+        if ((resp.status === 409 || resp.status === 422) && tentativa === 0) {
+            ultimoShaNuvem = null; // SHA desatualizado: busca de novo e tenta mais uma vez
+            continue;
+        }
+        throw new ErroGithub(resp.status);
+    }
+}
+
+function horaAtualCurta() {
+    return new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+}
+
+function tratarErroNuvem(err, rotulo) {
+    console.error(`Erro GitHub (${rotulo}):`, err);
+    const semConexao = err instanceof TypeError || !navigator.onLine;
+    ultimoErroNuvem = semConexao ? 'Sem conexão com a internet.' : (err.message || 'Erro desconhecido.');
+    if (semConexao) {
+        backupPendenteOffline = true;
+        atualizarStatusNuvem('error', 'GitHub: sem conexão (será reenviado)');
+    } else {
+        atualizarStatusNuvem('error', `GitHub: ${rotulo}`);
+    }
+}
+
 async function enviarBackupNuvem() {
     if (!nuvemConfigurada()) {
         atualizarStatusNuvem('offline');
         return false;
     }
-    atualizarStatusNuvem('syncing', 'Nuvem: salvando...');
+    if (envioEmAndamento) {
+        envioPendente = true;
+        return false;
+    }
+    envioEmAndamento = true;
     try {
-        const url = montarUrlDocumentoFirestore();
-        const corpo = {
-            fields: {
-                payloadJson: { stringValue: JSON.stringify(montarPayloadDadosPrivados()) },
-                atualizadoEm: { stringValue: new Date().toISOString() }
-            }
-        };
-        const resp = await fetch(url, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(corpo)
-        });
-        if (!resp.ok) {
-            throw new Error(`HTTP ${resp.status}`);
-        }
-        const hora = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-        atualizarStatusNuvem('synced', `Nuvem: salvo às ${hora}`);
+        do {
+            envioPendente = false;
+            atualizarStatusNuvem('syncing', 'GitHub: salvando...');
+            await gravarArquivoGithub();
+        } while (envioPendente);
+        backupPendenteOffline = false;
+        ultimoErroNuvem = '';
+        atualizarStatusNuvem('synced', `GitHub: salvo às ${horaAtualCurta()}`);
         return true;
     } catch (err) {
-        console.error('Erro ao enviar backup para a nuvem:', err);
-        atualizarStatusNuvem('error', 'Nuvem: falha no envio');
+        tratarErroNuvem(err, 'falha no envio');
         return false;
+    } finally {
+        envioEmAndamento = false;
     }
 }
 
@@ -196,67 +338,79 @@ function agendarBackupNuvem() {
         return;
     }
     if (config.autoSyncNuvem === false) {
-        atualizarStatusNuvem('offline', 'Nuvem: auto-backup pausado');
+        atualizarStatusNuvem('offline', 'GitHub: auto-backup pausado');
         return;
     }
     if (timerSyncNuvem) clearTimeout(timerSyncNuvem);
-    atualizarStatusNuvem('syncing', 'Nuvem: aguardando envio...');
+    atualizarStatusNuvem('syncing', 'GitHub: aguardando envio...');
     timerSyncNuvem = setTimeout(() => {
+        timerSyncNuvem = null;
         enviarBackupNuvem();
-    }, 900);
+    }, ATRASO_AUTO_BACKUP_MS);
+}
+
+// Envia imediatamente se houver backup agendado (ao fechar/minimizar a página).
+function descarregarBackupPendente() {
+    if (timerSyncNuvem) {
+        clearTimeout(timerSyncNuvem);
+        timerSyncNuvem = null;
+        enviarBackupNuvem();
+    }
 }
 
 async function buscarBackupNuvem(silencioso = false) {
     if (!nuvemConfigurada()) {
-        if (!silencioso) alert('Configure a API Key, Project ID e Caminho do Documento na engrenagem antes de sincronizar.');
+        if (!silencioso) alert('Configure usuário, repositório, caminho do arquivo e token na engrenagem antes de sincronizar.');
         atualizarStatusNuvem('offline');
         return false;
     }
-    atualizarStatusNuvem('syncing', 'Nuvem: baixando...');
+    atualizarStatusNuvem('syncing', 'GitHub: baixando...');
     try {
-        const url = montarUrlDocumentoFirestore();
-        const resp = await fetch(url);
-        if (resp.status === 404) {
-            atualizarStatusNuvem('synced', 'Nuvem: pronta (sem registro ainda)');
-            if (!silencioso) alert('Documento ainda não existe na nuvem. Ele será criado automaticamente ao salvar.');
-            return false;
-        }
-        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-
-        const doc = await resp.json();
-        const rawPayload = doc?.fields?.payloadJson?.stringValue;
-        if (!rawPayload) {
-            atualizarStatusNuvem('synced', 'Nuvem: vazia');
+        const remoto = await lerArquivoGithub();
+        if (!remoto.existe) {
+            ultimoShaNuvem = null;
+            atualizarStatusNuvem('synced', 'GitHub: pronto (arquivo ainda não existe)');
+            if (!silencioso) alert('O arquivo ainda não existe no repositório. Ele será criado automaticamente ao salvar.');
             return false;
         }
 
-        const conteudo = JSON.parse(rawPayload);
+        const conteudo = JSON.parse(remoto.conteudo);
+        ultimoShaNuvem = remoto.sha;
         aplicarConteudoImportado(conteudo);
         recalcularEstruturaTabela();
         salvarNoNavegador({ agendarNuvem: false });
-        const hora = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-        atualizarStatusNuvem('synced', `Nuvem: atualizado às ${hora}`);
-        if (!silencioso) alert('Dados baixados e sincronizados com sucesso!');
+        ultimoErroNuvem = '';
+        atualizarStatusNuvem('synced', `GitHub: atualizado às ${horaAtualCurta()}`);
+        if (!silencioso) alert('Dados baixados do GitHub com sucesso!');
         return true;
     } catch (err) {
-        console.error('Erro ao buscar backup da nuvem:', err);
-        atualizarStatusNuvem('error', 'Nuvem: falha ao baixar');
-        if (!silencioso) alert('Não foi possível baixar os dados da nuvem. Verifique as chaves e as regras do Firestore.');
+        tratarErroNuvem(err, 'falha ao baixar');
+        if (!silencioso) alert(`Não foi possível baixar os dados do GitHub.\n\n${ultimoErroNuvem}`);
         return false;
     }
 }
 
 async function sincronizarNuvemManual() {
     if (!nuvemConfigurada()) {
-        alert('Abra a engrenagem ao lado do título para configurar as chaves da nuvem.');
+        alert('Abra a engrenagem ao lado do título para configurar o repositório e o token do GitHub.');
         return;
     }
-    await enviarBackupNuvem();
+    if (timerSyncNuvem) { clearTimeout(timerSyncNuvem); timerSyncNuvem = null; }
+    const ok = await enviarBackupNuvem();
+    if (!ok && !envioPendente) alert(`Não foi possível enviar para o GitHub.\n\n${ultimoErroNuvem}`);
 }
 
 async function baixarDaNuvemAgora() {
-    if (!confirm('Substituir os registros locais pelos registros salvos na nuvem?')) return;
+    if (!confirm('Substituir os registros locais pelos registros salvos no GitHub?')) return;
     await buscarBackupNuvem(false);
+}
+
+function alternarVisibilidadeToken() {
+    const input = document.getElementById('inputGithubToken');
+    const btn = document.getElementById('btnToggleToken');
+    const mostrar = input.type === 'password';
+    input.type = mostrar ? 'text' : 'password';
+    btn.textContent = mostrar ? 'Ocultar' : 'Mostrar';
 }
 
 function converterDataTabela(dataTexto) {
@@ -489,24 +643,59 @@ function recalcularEstruturaTabela() {
 
 function abrirModalConfig() {
     document.getElementById('inputTituloBase').value = config.tituloBase || "";
-    document.getElementById('inputFirebaseApiKey').value = config.firebaseApiKey || "";
-    document.getElementById('inputFirebaseProjectId').value = config.firebaseProjectId || "";
-    document.getElementById('inputFirebaseDocPath').value = config.firebaseDocPath || "registros_privados/presenca";
+    document.getElementById('inputGithubOwner').value = config.githubOwner || "";
+    document.getElementById('inputGithubRepo').value = config.githubRepo || "";
+    document.getElementById('inputGithubBranch').value = config.githubBranch || "main";
+    document.getElementById('inputGithubPath').value = config.githubPath || "dados/presenca.json";
+    document.getElementById('inputGithubToken').value = config.githubToken || "";
     document.getElementById('inputAutoSyncNuvem').checked = config.autoSyncNuvem !== false;
     document.getElementById('modalConfig').classList.add('show');
 }
 
-function salvarConfiguracao() {
+async function salvarConfiguracao() {
     config.tituloBase = document.getElementById('inputTituloBase').value.trim();
-    config.firebaseApiKey = document.getElementById('inputFirebaseApiKey').value.trim();
-    config.firebaseProjectId = document.getElementById('inputFirebaseProjectId').value.trim();
-    config.firebaseDocPath = document.getElementById('inputFirebaseDocPath').value.trim() || "registros_privados/presenca";
+    config.githubOwner = document.getElementById('inputGithubOwner').value.trim();
+    config.githubRepo = document.getElementById('inputGithubRepo').value.trim();
+    config.githubBranch = document.getElementById('inputGithubBranch').value.trim() || "main";
+    config.githubPath = document.getElementById('inputGithubPath').value.trim() || "dados/presenca.json";
+    config.githubToken = document.getElementById('inputGithubToken').value.trim();
     config.autoSyncNuvem = document.getElementById('inputAutoSyncNuvem').checked;
+    ultimoShaNuvem = null;
 
     salvarChavesNuvemLocais();
     recalcularEstruturaTabela();
-    salvarNoNavegador({ agendarNuvem: true });
+    salvarNoNavegador({ agendarNuvem: false });
     fecharModal('modalConfig');
+
+    if (!nuvemConfigurada()) {
+        atualizarStatusNuvem('offline');
+        return;
+    }
+
+    // Primeira sincronização com esta configuração
+    atualizarStatusNuvem('syncing', 'GitHub: verificando...');
+    try {
+        const remoto = await lerArquivoGithub();
+        const localVazio = dadosIniciais.length === 0 && !(config.tituloBase || '').trim();
+
+        if (remoto.existe && localVazio) {
+            await buscarBackupNuvem(false);
+            return;
+        }
+        if (remoto.existe) {
+            const substituir = confirm('Já existe um arquivo de backup no repositório.\n\nOK = substituir o arquivo do GitHub pelos dados deste navegador.\nCancelar = não alterar nada agora (use "Carregar do GitHub" para baixar o backup).');
+            if (!substituir) {
+                atualizarStatusNuvem('offline', 'GitHub: configurado (sem envio)');
+                return;
+            }
+            ultimoShaNuvem = remoto.sha;
+        }
+        const ok = await enviarBackupNuvem();
+        alert(ok ? 'Conexão com o GitHub OK. Backup salvo no repositório privado!' : `Não foi possível enviar para o GitHub.\n\n${ultimoErroNuvem}`);
+    } catch (err) {
+        tratarErroNuvem(err, 'falha na conexão');
+        alert(`Não foi possível acessar o GitHub.\n\n${ultimoErroNuvem}`);
+    }
 }
 
 function gerarIdIrmao() {
@@ -605,11 +794,13 @@ function carregarDoNavegador() {
         try {
             const parsed = JSON.parse(dadosSalvos);
             const chavesPreservadas = {
-                firebaseApiKey: config.firebaseApiKey,
-                firebaseProjectId: config.firebaseProjectId,
-                firebaseDocPath: config.firebaseDocPath,
-                autoSyncNuvem: config.autoSyncNuvem
-            };
+        githubOwner: config.githubOwner,
+        githubRepo: config.githubRepo,
+        githubBranch: config.githubBranch,
+        githubPath: config.githubPath,
+        githubToken: config.githubToken,
+        autoSyncNuvem: config.autoSyncNuvem
+    };
 
             if (parsed.config) {
                 config = { ...parsed.config, ...chavesPreservadas };
@@ -2009,9 +2200,11 @@ function exportarBackup() {
 
 function aplicarConteudoImportado(conteudo) {
     const chavesPreservadas = {
-        firebaseApiKey: config.firebaseApiKey,
-        firebaseProjectId: config.firebaseProjectId,
-        firebaseDocPath: config.firebaseDocPath,
+        githubOwner: config.githubOwner,
+        githubRepo: config.githubRepo,
+        githubBranch: config.githubBranch,
+        githubPath: config.githubPath,
+        githubToken: config.githubToken,
         autoSyncNuvem: config.autoSyncNuvem
     };
 
@@ -2324,5 +2517,13 @@ function limparColunasInteiras() {
 document.addEventListener('DOMContentLoaded', () => {
     atualizarBarraAcoesColunas();
 });
+
+window.addEventListener('online', () => {
+    if (backupPendenteOffline && nuvemConfigurada()) enviarBackupNuvem();
+});
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') descarregarBackupPendente();
+});
+window.addEventListener('pagehide', descarregarBackupPendente);
 
 window.onload = init;
