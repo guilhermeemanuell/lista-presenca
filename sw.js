@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lista-presenca-github-pwa-v2';
+const CACHE_NAME = 'lista-presenca-github-pwa-v3';
 const ASSETS_ESTATICOS = [
   './',
   './index.html',
@@ -7,7 +7,10 @@ const ASSETS_ESTATICOS = [
   './manifest.json',
   './favicon.png',
   './icon-192.png',
-  './icon-512.png'
+  './icon-512.png',
+  './icon-maskable-512.png',
+  './apple-touch-icon.png',
+  './favicon-48.png'
 ];
 
 self.addEventListener('install', (event) => {
