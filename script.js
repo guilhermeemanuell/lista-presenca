@@ -66,14 +66,39 @@ const paletaCores = [
     { fundo: "#ccfbf1", texto: "#134e4a", bolinha: "#0d9488" }
 ];
 
+const VERSAO_APP = '2026-12-02.4';
+
 function registrarServiceWorker() {
-    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-        window.addEventListener('load', () => {
-            navigator.serviceWorker.register('./sw.js').catch((err) => {
-                console.warn('Falha ao registrar Service Worker:', err);
-            });
-        });
-    }
+    if (!('serviceWorker' in navigator) || !(location.protocol === 'https:' || location.hostname === 'localhost')) return;
+
+    const haviaControlador = Boolean(navigator.serviceWorker.controller);
+    let recarregando = false;
+
+    // Quando uma versão nova assume o controle, recarrega (esperando fechar janelas abertas)
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!haviaControlador || recarregando) return;
+        recarregando = true;
+        const tentarRecarregar = () => {
+            if (document.querySelector('.modal-overlay.show')) {
+                setTimeout(tentarRecarregar, 3000);
+            } else {
+                location.reload();
+            }
+        };
+        tentarRecarregar();
+    });
+
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+            .then((reg) => {
+                reg.update().catch(() => {});
+                // Procura versão nova sempre que o app volta a ficar visível
+                document.addEventListener('visibilitychange', () => {
+                    if (document.visibilityState === 'visible') reg.update().catch(() => {});
+                });
+            })
+            .catch((err) => console.warn('Falha ao registrar Service Worker:', err));
+    });
 }
 
 const GITHUB_API = 'https://api.github.com';
@@ -795,6 +820,8 @@ function recalcularEstruturaTabela() {
 }
 
 function abrirModalConfig() {
+    const elVersao = document.getElementById('versaoApp');
+    if (elVersao) elVersao.textContent = `Versão do aplicativo: ${VERSAO_APP}`;
     document.getElementById('inputTituloBase').value = config.tituloBase || "";
     document.getElementById('inputGithubOwner').value = config.githubOwner || "";
     document.getElementById('inputGithubRepo').value = config.githubRepo || "";

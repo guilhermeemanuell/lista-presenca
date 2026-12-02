@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lista-presenca-github-pwa-v3';
+const CACHE_NAME = 'lista-presenca-github-pwa-v4';
 const ASSETS_ESTATICOS = [
   './',
   './index.html',
@@ -42,7 +42,8 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
 
   event.respondWith(
-    fetch(request)
+    // cache: 'no-cache' força revalidar no servidor, ignorando os ~10 min de cache HTTP do GitHub Pages
+    fetch(request, { cache: 'no-cache' })
       .then((response) => {
         if (response && response.status === 200) {
           const clone = response.clone();
