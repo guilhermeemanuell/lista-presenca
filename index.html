@@ -188,7 +188,7 @@
     <div class="modal-overlay" id="modalAdicionar">
         <div class="modal-content">
             <div class="modal-header"><h2 class="modal-title">Adicionar Nome</h2><button class="modal-close" onclick="fecharModal('modalAdicionar')">&times;</button></div>
-            <div class="form-group"><label for="nomeNovoIrmao">Nome Completo</label><input type="text" id="nomeNovoIrmao" class="form-input" placeholder="Digite o nome..." onkeypress="if(event.key === 'Enter') salvarNovoIrmao()"></div>
+            <div class="form-group"><label for="nomeNovoIrmao">Nome Completo</label><input type="text" id="nomeNovoIrmao" class="form-input" placeholder="Digite o nome..."></div>
             <div class="form-group"><label for="mesInicioIrmao">A partir de qual mês e ano fará parte?</label><input type="month" id="mesInicioIrmao" class="form-input" required></div>
             <div class="modal-actions"><button class="btn btn-outline" onclick="fecharModal('modalAdicionar')">Cancelar</button><button class="btn btn-primary" onclick="salvarNovoIrmao()">Adicionar</button></div>
         </div>
@@ -212,6 +212,9 @@
                     <button class="modal-close" onclick="fecharModal('modalEditarIrmaoLista')">&times;</button>
                 </div>
             </div>
+            <div class="search-wrapper" id="buscaEdicaoWrapper">
+                <input type="search" id="buscaEdicaoIrmao" class="form-input" placeholder="Buscar nome..." autocomplete="off" oninput="renderizarListaEdicaoIrmao()">
+            </div>
             <div class="remove-list" id="listaEdicaoIrmao"></div>
             <div class="remove-list" id="listaDuplicidades" style="max-height: 430px; display: none;"></div>
             <div class="modal-actions"><button class="btn btn-outline" onclick="fecharModal('modalEditarIrmaoLista')">Fechar</button></div>
@@ -220,13 +223,12 @@
 
     <div class="modal-overlay" id="modalEditarNomeIrmao">
         <div class="modal-content" style="max-width: 420px;">
-            <div class="modal-header"><h2 class="modal-title">Alterar Nome</h2><button class="modal-close" onclick="fecharModal('modalEditarNomeIrmao')">&times;</button></div>
-            <div class="form-group"><label for="nomeEditadoIrmao">Nome Completo</label><input type="text" id="nomeEditadoIrmao" class="form-input" onkeypress="if(event.key === 'Enter') salvarNomeEditadoIrmao()"></div>
+            <div class="modal-header"><h2 class="modal-title">Editar Cadastro</h2><button class="modal-close" onclick="fecharModal('modalEditarNomeIrmao')">&times;</button></div>
+            <div class="form-group"><label for="nomeEditadoIrmao">Nome Completo</label><input type="text" id="nomeEditadoIrmao" class="form-input"></div>
+            <div class="form-group"><label for="mesEntradaEditadoIrmao">Mês e ano de entrada</label><input type="month" id="mesEntradaEditadoIrmao" class="form-input"></div>
             <div class="modal-actions"><button class="btn btn-outline" onclick="fecharModal('modalEditarNomeIrmao')">Cancelar</button><button class="btn btn-primary" onclick="salvarNomeEditadoIrmao()">Salvar</button></div>
         </div>
     </div>
-
-    
 
     <div class="modal-overlay" id="modalConfirmarRemocao">
         <div class="modal-content" style="max-width: 400px;">
@@ -234,6 +236,15 @@
             <p class="alert-text" id="textoConfirmacao"></p>
             <div class="form-group"><label for="mesSaidaIrmao">Mês e ano de saída</label><input type="month" id="mesSaidaIrmao" class="form-input" required></div>
             <div class="modal-actions"><button class="btn btn-outline" onclick="fecharModal('modalConfirmarRemocao')">Cancelar</button><button class="btn btn-danger" onclick="confirmarRemocao()">Confirmar</button></div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="modalEditarSaida">
+        <div class="modal-content" style="max-width: 400px;">
+            <div class="modal-header"><h2 class="modal-title">Editar data de saída</h2><button class="modal-close" onclick="cancelarEdicaoSaida()">&times;</button></div>
+            <p class="alert-text" id="textoEditarSaida" style="color: var(--text-main);"></p>
+            <div class="form-group"><label for="mesSaidaEditadoIrmao">Mês e ano de saída</label><input type="month" id="mesSaidaEditadoIrmao" class="form-input" required></div>
+            <div class="modal-actions"><button class="btn btn-outline" onclick="cancelarEdicaoSaida()">Cancelar</button><button class="btn btn-primary" onclick="salvarSaidaEditada()">Salvar</button></div>
         </div>
     </div>
 

@@ -1441,39 +1441,53 @@ function normalizarNomeIrmao(nome) {
 }
 
 
+
 function abrirModalEditarIrmao() {
+    document.getElementById('buscaEdicaoIrmao').value = '';
     definirVisaoEditarIrmao('edicao');
     document.getElementById('modalEditarIrmaoLista').classList.add('show');
+    setTimeout(() => document.getElementById('buscaEdicaoIrmao').focus(), 100);
 }
+
 
 function renderizarListaEdicaoIrmao() {
     const lista = document.getElementById('listaEdicaoIrmao');
+    const termo = normalizarNomeIrmao(document.getElementById('buscaEdicaoIrmao').value);
     lista.innerHTML = '';
-    const ordenados = dadosIniciais
+
+    const ativos = dadosIniciais
         .map((irmao, index) => ({ irmao, index }))
         .filter(item => !item.irmao.dataDesligamentoMes && !item.irmao.dataDesligamento)
         .sort((a, b) => a.irmao.nome.localeCompare(b.irmao.nome, 'pt-BR'));
+    const ordenados = termo
+        ? ativos.filter(item => normalizarNomeIrmao(item.irmao.nome).includes(termo))
+        : ativos;
 
     if (!ordenados.length) {
-        lista.textContent = 'Nenhum registro ativo cadastrado.';
+        lista.textContent = termo ? 'Nenhum nome encontrado.' : 'Nenhum registro ativo cadastrado.';
+        return;
     }
 
     ordenados.forEach(({ irmao, index }) => {
         const item = document.createElement('div');
         item.className = 'remove-item';
-        const nome = document.createElement('span');
+        const areaNome = document.createElement('div');
+        areaNome.className = 'member-list-name';
+        const nome = document.createElement('strong');
         nome.textContent = irmao.nome;
+        const entrada = document.createElement('small');
+        entrada.textContent = `Entrada: ${formatarMesAnoExibicao(obterMesAnoLegado(irmao.dataInicioMes || irmao.dataInicio))}`;
+        areaNome.append(nome, entrada);
         const botao = document.createElement('button');
         botao.className = 'btn-icon edit';
-        botao.title = 'Editar nome';
+        botao.title = 'Editar nome e data de entrada';
         botao.innerHTML = '<svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 20h9M16.5 3.5a2.12 2.12 0 013 3L8 18l-4 1 1-4 11.5-11.5z"></path></svg>';
         botao.onclick = () => iniciarEdicaoNomeIrmao(index);
-        item.append(nome, botao);
+        item.append(areaNome, botao);
         lista.appendChild(item);
     });
 }
 
-// Alterna a janela entre "Editar Nome" (padrão) e "Corrigir duplicados"
 function definirVisaoEditarIrmao(visao) {
     const duplicados = visao === 'duplicados';
     const titulo = document.getElementById('tituloModalEditarIrmao');
@@ -1483,6 +1497,7 @@ function definirVisaoEditarIrmao(visao) {
 
     titulo.textContent = duplicados ? 'Corrigir duplicados' : 'Editar Nome';
     listaEdicao.style.display = duplicados ? 'none' : '';
+    document.getElementById('buscaEdicaoWrapper').style.display = duplicados ? 'none' : '';
     listaDup.style.display = duplicados ? '' : 'none';
     botao.classList.toggle('ativo', duplicados);
 
@@ -1501,13 +1516,26 @@ function alternarVisaoDuplicados() {
     definirVisaoEditarIrmao(emDuplicados ? 'edicao' : 'duplicados');
 }
 
+
 function iniciarEdicaoNomeIrmao(index) {
     irmaoParaEditarIndex = index;
     irmaoParaEditarId = String(dadosIniciais[index].id);
-    document.getElementById('nomeEditadoIrmao').value = dadosIniciais[index].nome;
+    const irmao = dadosIniciais[index];
+    document.getElementById('nomeEditadoIrmao').value = irmao.nome;
+    document.getElementById('mesEntradaEditadoIrmao').value = obterMesAnoLegado(irmao.dataInicioMes || irmao.dataInicio) || '';
     fecharModal('modalEditarIrmaoLista');
     document.getElementById('modalEditarNomeIrmao').classList.add('show');
     setTimeout(() => document.getElementById('nomeEditadoIrmao').focus(), 100);
+}
+
+
+function contarPresencasForaDoPeriodo(irmao, mesInicio, mesSaida) {
+    return Object.keys(irmao.presencas || {}).filter(dataRef => {
+        if (!irmao.presencas[dataRef]) return false;
+        const mes = obterMesAnoData(dataRef);
+        if (!mes) return false;
+        return (mesInicio && mes < mesInicio) || (mesSaida && mes > mesSaida);
+    });
 }
 
 function salvarNomeEditadoIrmao() {
@@ -1515,7 +1543,9 @@ function salvarNomeEditadoIrmao() {
     if (indiceAtual < 0) return;
     irmaoParaEditarIndex = indiceAtual;
     const input = document.getElementById('nomeEditadoIrmao');
+    const inputEntrada = document.getElementById('mesEntradaEditadoIrmao');
     const novoNome = input.value.trim().replace(/\s+/g, ' ');
+    const novaEntrada = inputEntrada.value;
     if (!novoNome) {
         alert('Por favor, digite um nome válido.');
         input.focus();
@@ -1530,7 +1560,33 @@ function salvarNomeEditadoIrmao() {
         input.focus();
         return;
     }
-    dadosIniciais[irmaoParaEditarIndex].nome = novoNome;
+    if (novaEntrada && !/^\d{4}-\d{2}$/.test(novaEntrada)) {
+        alert('Informe um mês e ano de entrada válidos.');
+        inputEntrada.focus();
+        return;
+    }
+
+    const irmao = dadosIniciais[irmaoParaEditarIndex];
+    const mesSaida = obterMesAnoLegado(irmao.dataDesligamentoMes || irmao.dataDesligamento);
+    if (novaEntrada && mesSaida && novaEntrada > mesSaida) {
+        alert('A data de entrada não pode ser posterior à data de saída.');
+        inputEntrada.focus();
+        return;
+    }
+
+    // Presenças anteriores à nova entrada ficariam fora do período: pede confirmação antes de apagar
+    const fora = novaEntrada ? contarPresencasForaDoPeriodo(irmao, novaEntrada, null) : [];
+    if (fora.length > 0) {
+        const ok = confirm(`Existem ${fora.length} lançamento(s) de presença de ${irmao.nome} anteriores a ${formatarMesAnoExibicao(novaEntrada)}.\n\nSe continuar, esses lançamentos serão APAGADOS.\n\nOK = continuar e apagar. Cancelar = voltar.`);
+        if (!ok) return;
+        fora.forEach(dataRef => delete irmao.presencas[dataRef]);
+    }
+
+    irmao.nome = novoNome;
+    if (novaEntrada) irmao.dataInicioMes = novaEntrada;
+    else delete irmao.dataInicioMes;
+    delete irmao.dataInicio;
+
     dadosIniciais.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
     irmaoParaEditarIndex = null;
     irmaoParaEditarId = null;
@@ -1585,6 +1641,12 @@ function renderizarListaGerenciamentoIrmaos() {
         acoes.className = 'member-list-actions';
 
         if (desligado) {
+            const btnEditarSaida = document.createElement('button');
+            btnEditarSaida.className = 'btn-icon edit';
+            btnEditarSaida.title = `Editar data de saída de ${irmao.nome}`;
+            btnEditarSaida.innerHTML = '<svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 20h9M16.5 3.5a2.12 2.12 0 013 3L8 18l-4 1 1-4 11.5-11.5z"></path></svg>';
+            btnEditarSaida.onclick = () => abrirEdicaoSaida(irmao.id);
+
             const btnReativar = document.createElement('button');
             btnReativar.className = 'btn btn-outline-blue btn-member-action';
             btnReativar.textContent = 'Reativar';
@@ -1596,7 +1658,7 @@ function renderizarListaGerenciamentoIrmaos() {
             btnExcluir.textContent = 'Excluir definitivamente';
             btnExcluir.title = `Excluir ${irmao.nome} e todo o histórico`;
             btnExcluir.onclick = () => excluirIrmaoDefinitivamente(irmao.id);
-            acoes.append(btnReativar, btnExcluir);
+            acoes.append(btnEditarSaida, btnReativar, btnExcluir);
         } else {
             const btnDesligar = document.createElement('button');
             btnDesligar.className = 'btn-icon danger';
@@ -1608,6 +1670,66 @@ function renderizarListaGerenciamentoIrmaos() {
         item.append(areaNome, acoes);
         lista.appendChild(item);
     });
+}
+
+let irmaoParaEditarSaidaId = null;
+
+function abrirEdicaoSaida(id) {
+    const irmao = dadosIniciais.find(i => String(i.id) === String(id));
+    if (!irmao) return;
+    irmaoParaEditarSaidaId = String(irmao.id);
+    document.getElementById('textoEditarSaida').innerHTML = '';
+    const forte = document.createElement('strong');
+    forte.textContent = irmao.nome;
+    document.getElementById('textoEditarSaida').append('Altere o mês e ano de saída de ', forte, '.');
+    document.getElementById('mesSaidaEditadoIrmao').value = obterMesAnoLegado(irmao.dataDesligamentoMes || irmao.dataDesligamento) || mesAnoAtualLocal();
+    fecharModal('modalRemoverLista');
+    document.getElementById('modalEditarSaida').classList.add('show');
+    setTimeout(() => document.getElementById('mesSaidaEditadoIrmao').focus(), 100);
+}
+
+function voltarParaListaDesligados() {
+    alternarAbaGerenciamentoIrmaos('desligados');
+    document.getElementById('modalRemoverLista').classList.add('show');
+}
+
+function cancelarEdicaoSaida() {
+    irmaoParaEditarSaidaId = null;
+    fecharModal('modalEditarSaida');
+    voltarParaListaDesligados();
+}
+
+function salvarSaidaEditada() {
+    const irmao = dadosIniciais.find(i => String(i.id) === String(irmaoParaEditarSaidaId));
+    if (!irmao) return;
+    const input = document.getElementById('mesSaidaEditadoIrmao');
+    const mesSaida = input.value;
+    if (!/^\d{4}-\d{2}$/.test(mesSaida)) {
+        alert('Informe o mês e o ano de saída.');
+        input.focus();
+        return;
+    }
+    const mesEntrada = obterMesAnoLegado(irmao.dataInicioMes || irmao.dataInicio);
+    if (mesEntrada && mesSaida < mesEntrada) {
+        alert('A data de saída não pode ser anterior à data de entrada.');
+        input.focus();
+        return;
+    }
+
+    const fora = contarPresencasForaDoPeriodo(irmao, null, mesSaida);
+    if (fora.length > 0) {
+        const ok = confirm(`Existem ${fora.length} lançamento(s) de presença de ${irmao.nome} posteriores a ${formatarMesAnoExibicao(mesSaida)}.\n\nSe continuar, esses lançamentos serão APAGADOS.\n\nOK = continuar e apagar. Cancelar = voltar.`);
+        if (!ok) return;
+        fora.forEach(dataRef => delete irmao.presencas[dataRef]);
+    }
+
+    irmao.dataDesligamentoMes = mesSaida;
+    delete irmao.dataDesligamento;
+    irmaoParaEditarSaidaId = null;
+    renderizarTabela();
+    salvarNoNavegador();
+    fecharModal('modalEditarSaida');
+    voltarParaListaDesligados();
 }
 
 function formatarMesAnoExibicao(valor) {
@@ -2069,6 +2191,25 @@ function configurarEventosGlobais() {
     window.addEventListener('scroll', fecharMenu, true);
     document.addEventListener('keydown', (e) => {
         if (e.key === "Escape") fecharMenu();
+    });
+
+    // Enter confirma a ação da janela aberta (somente quando o foco está em um campo de digitação)
+    const acoesEnter = {
+        modalEditarData: () => salvarDataInline(),
+        modalEditarTipo: () => salvarTipoInline(),
+        modalAdicionar: () => salvarNovoIrmao(),
+        modalEditarNomeIrmao: () => salvarNomeEditadoIrmao(),
+        modalConfirmarRemocao: () => confirmarRemocao(),
+        modalEditarSaida: () => salvarSaidaEditada()
+    };
+    document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' || e.isComposing || e.repeat || e.shiftKey) return;
+        if (!e.target || e.target.tagName !== 'INPUT') return;
+        const modal = e.target.closest('.modal-overlay.show');
+        const acao = modal && acoesEnter[modal.id];
+        if (!acao) return;
+        e.preventDefault();
+        acao();
     });
 }
 

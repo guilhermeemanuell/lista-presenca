@@ -567,3 +567,8 @@ body.modo-selecao-colunas th.date-col { cursor: pointer; }
 .duplicate-choice small { color: var(--text-muted); font-size: 12px; white-space: nowrap; }
 .duplicate-merge-button { align-self: flex-end; margin-top: 4px; }
 .local-backup-actions label.btn { color: var(--text-main); font-weight: 600; font-size: 13.5px; margin: 0; }
+
+/* Busca no modal Editar Nome */
+.search-wrapper { position: sticky; top: 0; }
+.search-wrapper .form-input { width: 100%; }
+.remove-item .member-list-name strong { font-weight: 600; }
