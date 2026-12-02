@@ -30,10 +30,6 @@
             Editar Nome
         </button>
 
-        <button class="btn btn-outline" style="border-color: #f59e0b; color: #b45309;" onclick="abrirModalDuplicidades()">
-            Corrigir duplicados
-        </button>
-
         <button class="btn btn-outline" id="btnSelecionarColunas" style="border-color: #a5b4fc; color: var(--primary);" onclick="alternarModoSelecaoColunas()">
             <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path></svg>
             Selecionar colunas
@@ -54,23 +50,12 @@
             Sincronizar GitHub
         </button>
 
-        <button class="btn btn-outline" onclick="exportarBackup()">
-            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
-            Exportar
-        </button>
         
-        <label class="btn btn-outline" for="importFile" style="cursor: pointer;">
-            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
-            Importar
-        </label>
-        <input type="file" id="importFile" accept=".json" style="display: none;" onchange="importarBackup(event)">
         
         <div class="instruction">
             <span id="statusNuvem" class="cloud-status cloud-offline">GitHub: não configurado</span>
         </div>
     </div>
-
-    <div id="avisoBackup" class="backup-aviso" role="status" aria-live="polite" style="display: none;"></div>
 
     <div id="barraAcoesColunas" class="action-bar" style="display:none;" role="toolbar" aria-label="Ações das colunas selecionadas">
         <span class="action-bar-info" id="infoSelecaoColunas">0 colunas selecionadas</span>
@@ -175,6 +160,21 @@
                 <input type="checkbox" id="inputAutoSyncNuvem">
                 Salvar automaticamente no GitHub privado após cada alteração
             </label>
+            <hr class="modal-divider">
+            <div class="form-group">
+                <label>Cópia local (arquivo JSON)</label>
+                <div class="local-backup-actions">
+                    <button type="button" class="btn btn-outline" onclick="exportarBackup()">
+                        <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                        Exportar
+                    </button>
+                    <label class="btn btn-outline" for="importFile" style="cursor: pointer;">
+                        <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+                        Importar
+                    </label>
+                    <input type="file" id="importFile" accept=".json" style="display: none;" onchange="importarBackup(event)">
+                </div>
+            </div>
             <div class="modal-actions config-actions">
                 <button type="button" class="btn btn-outline-blue" onclick="baixarDaNuvemAgora()">Carregar do GitHub</button>
                 <div class="modal-actions-right">
@@ -205,8 +205,15 @@
 
     <div class="modal-overlay" id="modalEditarIrmaoLista">
         <div class="modal-content" style="max-width: 600px;">
-            <div class="modal-header"><h2 class="modal-title">Editar Nome</h2><button class="modal-close" onclick="fecharModal('modalEditarIrmaoLista')">&times;</button></div>
+            <div class="modal-header">
+                <h2 class="modal-title" id="tituloModalEditarIrmao">Editar Nome</h2>
+                <div class="modal-header-actions">
+                    <button type="button" class="btn btn-outline btn-header-small btn-duplicados" id="btnAlternarDuplicados" onclick="alternarVisaoDuplicados()">Corrigir duplicados</button>
+                    <button class="modal-close" onclick="fecharModal('modalEditarIrmaoLista')">&times;</button>
+                </div>
+            </div>
             <div class="remove-list" id="listaEdicaoIrmao"></div>
+            <div class="remove-list" id="listaDuplicidades" style="max-height: 430px; display: none;"></div>
             <div class="modal-actions"><button class="btn btn-outline" onclick="fecharModal('modalEditarIrmaoLista')">Fechar</button></div>
         </div>
     </div>
@@ -219,13 +226,7 @@
         </div>
     </div>
 
-    <div class="modal-overlay" id="modalDuplicidades">
-        <div class="modal-content" style="max-width: 720px;">
-            <div class="modal-header"><h2 class="modal-title">Duplicados</h2><button class="modal-close" onclick="fecharModal('modalDuplicidades')">&times;</button></div>
-            <div class="remove-list" id="listaDuplicidades" style="max-height: 430px;"></div>
-            <div class="modal-actions"><button class="btn btn-outline" onclick="fecharModal('modalDuplicidades')">Fechar</button></div>
-        </div>
-    </div>
+    
 
     <div class="modal-overlay" id="modalConfirmarRemocao">
         <div class="modal-content" style="max-width: 400px;">

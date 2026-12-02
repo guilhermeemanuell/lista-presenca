@@ -34,8 +34,6 @@ let timerSyncNuvem = null;
 
 const CHAVE_STORAGE_DADOS = 'sistemaPresencaDados';
 const CHAVE_STORAGE_CHAVES = 'sistemaPresencaChavesNuvem';
-const CHAVE_DATA_ULTIMO_BACKUP = 'sistemaPresencaUltimoBackup';
-let avisoBackupDispensadoNestaSessao = false;
 
 const paletaCores = [
     { fundo: "#e0f2fe", texto: "#0369a1", bolinha: "#0284c7" },
@@ -251,41 +249,91 @@ async function lerArquivoGithub() {
     return { existe: true, sha: dados.sha, conteudo: texto };
 }
 
+
 async function gravarArquivoGithub() {
-    const conteudo = JSON.stringify(montarPayloadDadosPrivados(), null, 2);
-    const base64 = textoParaBase64(conteudo);
-    const branch = String(config.githubBranch || '').trim();
-
-    for (let tentativa = 0; tentativa < 2; tentativa++) {
-        if (!ultimoShaNuvem) {
-            const atual = await lerArquivoGithub();
-            ultimoShaNuvem = atual.existe ? atual.sha : null;
+    // Primeira vez neste navegador (versão base desconhecida): nunca sobrescreve um arquivo existente.
+    if (!ultimoShaNuvem) {
+        const atual = await lerArquivoGithub();
+        if (atual.existe) {
+            throw new ErroConflitoNuvem('Já existe um backup no GitHub que este navegador ainda não carregou.');
         }
-
-        const corpo = {
-            message: `Backup automático da lista de presença (${new Date().toISOString()})`,
-            content: base64
-        };
-        if (branch) corpo.branch = branch;
-        if (ultimoShaNuvem) corpo.sha = ultimoShaNuvem;
-
-        const resp = await fetch(montarUrlConteudoGithub(false), {
-            method: 'PUT',
-            headers: cabecalhosGithub({ 'Content-Type': 'application/json' }),
-            body: JSON.stringify(corpo)
-        });
-
-        if (resp.ok) {
-            const resultado = await resp.json();
-            ultimoShaNuvem = resultado?.content?.sha || null;
-            return;
-        }
-        if ((resp.status === 409 || resp.status === 422) && tentativa === 0) {
-            ultimoShaNuvem = null; // SHA desatualizado: busca de novo e tenta mais uma vez
-            continue;
-        }
-        throw new ErroGithub(resp.status);
+    } else if (dadosLocaisVazios()) {
+        throw new ErroConflitoNuvem('Os dados locais estão vazios; o envio foi bloqueado para não apagar o backup do GitHub.');
     }
+
+    const conteudo = JSON.stringify(montarPayloadDadosPrivados(), null, 2);
+    const corpo = {
+        message: `Backup automático da lista de presença (${new Date().toISOString()})`,
+        content: textoParaBase64(conteudo)
+    };
+    const branch = String(config.githubBranch || '').trim();
+    if (branch) corpo.branch = branch;
+    if (ultimoShaNuvem) corpo.sha = ultimoShaNuvem;
+
+    const resp = await fetch(montarUrlConteudoGithub(false), {
+        method: 'PUT',
+        headers: cabecalhosGithub({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify(corpo)
+    });
+
+    if (resp.ok) {
+        const resultado = await resp.json();
+        ultimoShaNuvem = resultado?.content?.sha || null;
+        alteracoesNaoEnviadas = false;
+        salvarEstadoSync();
+        return;
+    }
+    if (resp.status === 409 || resp.status === 422) {
+        // Outra versão foi gravada no GitHub (outro computador): NÃO sobrescreve.
+        throw new ErroConflitoNuvem('O arquivo do GitHub foi alterado em outro lugar.');
+    }
+    throw new ErroGithub(resp.status);
+}
+
+const CHAVE_ESTADO_SYNC = 'sistemaPresencaEstadoSync';
+let alteracoesNaoEnviadas = false;
+let conflitoNuvem = false;
+let ultimaVerificacaoRemota = 0;
+
+class ErroConflitoNuvem extends Error {
+    constructor(mensagem) {
+        super(mensagem);
+        this.conflito = true;
+    }
+}
+
+function identificadorAlvoNuvem() {
+    return [config.githubOwner, config.githubRepo, config.githubBranch, caminhoGithubNormalizado()]
+        .map(v => String(v || '').trim()).join('|');
+}
+
+function carregarEstadoSync() {
+    try {
+        const raw = localStorage.getItem(CHAVE_ESTADO_SYNC);
+        if (!raw) return;
+        const e = JSON.parse(raw);
+        // Só vale se for o mesmo repositório/arquivo
+        if (e.alvo === identificadorAlvoNuvem()) ultimoShaNuvem = e.sha || null;
+        alteracoesNaoEnviadas = Boolean(e.sujo);
+    } catch (err) {
+        console.warn('Erro ao ler estado de sincronização:', err);
+    }
+}
+
+function salvarEstadoSync() {
+    try {
+        localStorage.setItem(CHAVE_ESTADO_SYNC, JSON.stringify({
+            alvo: identificadorAlvoNuvem(),
+            sha: ultimoShaNuvem || null,
+            sujo: alteracoesNaoEnviadas
+        }));
+    } catch (err) {
+        console.warn('Erro ao salvar estado de sincronização:', err);
+    }
+}
+
+function dadosLocaisVazios() {
+    return dadosIniciais.length === 0 && !datas.some(Boolean) && !(config.tituloBase || '').trim();
 }
 
 function horaAtualCurta() {
@@ -304,9 +352,14 @@ function tratarErroNuvem(err, rotulo) {
     }
 }
 
+
 async function enviarBackupNuvem() {
     if (!nuvemConfigurada()) {
         atualizarStatusNuvem('offline');
+        return false;
+    }
+    if (conflitoNuvem) {
+        atualizarStatusNuvem('error', 'GitHub: conflito — clique em "Sincronizar GitHub"');
         return false;
     }
     if (envioEmAndamento) {
@@ -325,16 +378,27 @@ async function enviarBackupNuvem() {
         atualizarStatusNuvem('synced', `GitHub: salvo às ${horaAtualCurta()}`);
         return true;
     } catch (err) {
-        tratarErroNuvem(err, 'falha no envio');
+        if (err && err.conflito) {
+            conflitoNuvem = true;
+            ultimoErroNuvem = err.message;
+            atualizarStatusNuvem('error', 'GitHub: conflito — clique em "Sincronizar GitHub"');
+        } else {
+            tratarErroNuvem(err, 'falha no envio');
+        }
         return false;
     } finally {
         envioEmAndamento = false;
     }
 }
 
+
 function agendarBackupNuvem() {
     if (!nuvemConfigurada()) {
         atualizarStatusNuvem('offline');
+        return;
+    }
+    if (conflitoNuvem) {
+        atualizarStatusNuvem('error', 'GitHub: conflito — clique em "Sincronizar GitHub"');
         return;
     }
     if (config.autoSyncNuvem === false) {
@@ -349,13 +413,26 @@ function agendarBackupNuvem() {
     }, ATRASO_AUTO_BACKUP_MS);
 }
 
-// Envia imediatamente se houver backup agendado (ao fechar/minimizar a página).
 function descarregarBackupPendente() {
     if (timerSyncNuvem) {
         clearTimeout(timerSyncNuvem);
         timerSyncNuvem = null;
         enviarBackupNuvem();
     }
+}
+
+
+function aplicarRemotoNoNavegador(remoto) {
+    const conteudo = JSON.parse(remoto.conteudo);
+    aplicarConteudoImportado(conteudo);
+    recalcularEstruturaTabela();
+    salvarNoNavegador({ agendarNuvem: false });
+    ultimoShaNuvem = remoto.sha;
+    alteracoesNaoEnviadas = false;
+    conflitoNuvem = false;
+    ultimoErroNuvem = '';
+    salvarEstadoSync();
+    atualizarStatusNuvem('synced', `GitHub: atualizado às ${horaAtualCurta()}`);
 }
 
 async function buscarBackupNuvem(silencioso = false) {
@@ -368,19 +445,11 @@ async function buscarBackupNuvem(silencioso = false) {
     try {
         const remoto = await lerArquivoGithub();
         if (!remoto.existe) {
-            ultimoShaNuvem = null;
             atualizarStatusNuvem('synced', 'GitHub: pronto (arquivo ainda não existe)');
             if (!silencioso) alert('O arquivo ainda não existe no repositório. Ele será criado automaticamente ao salvar.');
             return false;
         }
-
-        const conteudo = JSON.parse(remoto.conteudo);
-        ultimoShaNuvem = remoto.sha;
-        aplicarConteudoImportado(conteudo);
-        recalcularEstruturaTabela();
-        salvarNoNavegador({ agendarNuvem: false });
-        ultimoErroNuvem = '';
-        atualizarStatusNuvem('synced', `GitHub: atualizado às ${horaAtualCurta()}`);
+        aplicarRemotoNoNavegador(remoto);
         if (!silencioso) alert('Dados baixados do GitHub com sucesso!');
         return true;
     } catch (err) {
@@ -390,14 +459,98 @@ async function buscarBackupNuvem(silencioso = false) {
     }
 }
 
+// Ao abrir a página / voltar para a aba: traz do GitHub o que foi salvo em outro computador.
+async function verificarAtualizacaoRemota() {
+    if (!nuvemConfigurada() || envioEmAndamento) return;
+    ultimaVerificacaoRemota = Date.now();
+    atualizarStatusNuvem('syncing', 'GitHub: verificando...');
+    try {
+        const remoto = await lerArquivoGithub();
+        if (!remoto.existe) {
+            atualizarStatusNuvem('synced', 'GitHub: pronto (arquivo ainda não existe)');
+            if (!dadosLocaisVazios()) agendarBackupNuvem();
+            return;
+        }
+        if (remoto.sha === ultimoShaNuvem) {
+            if (alteracoesNaoEnviadas) agendarBackupNuvem();
+            else atualizarStatusNuvem('synced', 'GitHub: em dia');
+            return;
+        }
+        // O GitHub tem uma versão diferente da que este navegador conhece
+        const podeCarregar = !alteracoesNaoEnviadas && (ultimoShaNuvem || dadosLocaisVazios());
+        if (podeCarregar) {
+            aplicarRemotoNoNavegador(remoto);
+            return;
+        }
+        conflitoNuvem = true;
+        atualizarStatusNuvem('error', 'GitHub: conflito — clique em "Sincronizar GitHub"');
+        alert('O GitHub tem uma versão diferente da deste navegador.\n\nNada foi sobrescrito. Clique em "Sincronizar GitHub" para escolher qual versão manter.');
+    } catch (err) {
+        tratarErroNuvem(err, 'falha ao verificar');
+    }
+}
+
+async function resolverConflitoNuvem() {
+    const baixar = confirm('O GitHub tem uma versão diferente da deste navegador.\n\nOK = CARREGAR a versão do GitHub aqui (recomendado; descarta o que ainda não foi enviado deste navegador).\nCancelar = manter os dados deste navegador.');
+    if (baixar) {
+        await buscarBackupNuvem(false);
+        return;
+    }
+    const sobrescrever = confirm('Deseja então SOBRESCREVER o arquivo do GitHub com os dados deste navegador?\n\nA versão anterior continua disponível no histórico de commits do repositório.\n\nOK = sobrescrever. Cancelar = não fazer nada.');
+    if (!sobrescrever) return;
+    try {
+        const remoto = await lerArquivoGithub();
+        ultimoShaNuvem = remoto.existe ? remoto.sha : null;
+        conflitoNuvem = false;
+        if (remoto.existe && dadosLocaisVazios()) {
+            alert('Os dados deste navegador estão vazios; o envio foi bloqueado.');
+            conflitoNuvem = true;
+            return;
+        }
+        // Sem SHA o envio recusaria; aqui o usuário autorizou explicitamente
+        const conteudo = JSON.stringify(montarPayloadDadosPrivados(), null, 2);
+        const corpo = {
+            message: `Backup manual (sobrescrito pelo usuário) ${new Date().toISOString()}`,
+            content: textoParaBase64(conteudo)
+        };
+        const branch = String(config.githubBranch || '').trim();
+        if (branch) corpo.branch = branch;
+        if (ultimoShaNuvem) corpo.sha = ultimoShaNuvem;
+        const resp = await fetch(montarUrlConteudoGithub(false), {
+            method: 'PUT',
+            headers: cabecalhosGithub({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify(corpo)
+        });
+        if (!resp.ok) throw new ErroGithub(resp.status);
+        const resultado = await resp.json();
+        ultimoShaNuvem = resultado?.content?.sha || null;
+        alteracoesNaoEnviadas = false;
+        salvarEstadoSync();
+        atualizarStatusNuvem('synced', `GitHub: salvo às ${horaAtualCurta()}`);
+    } catch (err) {
+        conflitoNuvem = true;
+        tratarErroNuvem(err, 'falha no envio');
+        alert(`Não foi possível enviar para o GitHub.\n\n${ultimoErroNuvem}`);
+    }
+}
+
+
 async function sincronizarNuvemManual() {
     if (!nuvemConfigurada()) {
         alert('Abra a engrenagem ao lado do título para configurar o repositório e o token do GitHub.');
         return;
     }
     if (timerSyncNuvem) { clearTimeout(timerSyncNuvem); timerSyncNuvem = null; }
+    if (conflitoNuvem) {
+        await resolverConflitoNuvem();
+        return;
+    }
     const ok = await enviarBackupNuvem();
-    if (!ok && !envioPendente) alert(`Não foi possível enviar para o GitHub.\n\n${ultimoErroNuvem}`);
+    if (conflitoNuvem) {
+        await resolverConflitoNuvem();
+    } else if (!ok && !envioPendente) {
+        alert(`Não foi possível enviar para o GitHub.\n\n${ultimoErroNuvem}`);
+    }
 }
 
 async function baixarDaNuvemAgora() {
@@ -652,7 +805,9 @@ function abrirModalConfig() {
     document.getElementById('modalConfig').classList.add('show');
 }
 
+
 async function salvarConfiguracao() {
+    const alvoAnterior = identificadorAlvoNuvem();
     config.tituloBase = document.getElementById('inputTituloBase').value.trim();
     config.githubOwner = document.getElementById('inputGithubOwner').value.trim();
     config.githubRepo = document.getElementById('inputGithubRepo').value.trim();
@@ -660,11 +815,16 @@ async function salvarConfiguracao() {
     config.githubPath = document.getElementById('inputGithubPath').value.trim() || "dados/presenca.json";
     config.githubToken = document.getElementById('inputGithubToken').value.trim();
     config.autoSyncNuvem = document.getElementById('inputAutoSyncNuvem').checked;
-    ultimoShaNuvem = null;
+
+    if (identificadorAlvoNuvem() !== alvoAnterior) {
+        ultimoShaNuvem = null;
+        conflitoNuvem = false;
+    }
 
     salvarChavesNuvemLocais();
     recalcularEstruturaTabela();
     salvarNoNavegador({ agendarNuvem: false });
+    salvarEstadoSync();
     fecharModal('modalConfig');
 
     if (!nuvemConfigurada()) {
@@ -672,26 +832,35 @@ async function salvarConfiguracao() {
         return;
     }
 
-    // Primeira sincronização com esta configuração
     atualizarStatusNuvem('syncing', 'GitHub: verificando...');
     try {
         const remoto = await lerArquivoGithub();
-        const localVazio = dadosIniciais.length === 0 && !(config.tituloBase || '').trim();
 
-        if (remoto.existe && localVazio) {
-            await buscarBackupNuvem(false);
+        if (!remoto.existe) {
+            const ok = await enviarBackupNuvem();
+            alert(ok ? 'Conexão com o GitHub OK. Backup criado no repositório privado!' : `Não foi possível enviar para o GitHub.\n\n${ultimoErroNuvem}`);
             return;
         }
-        if (remoto.existe) {
-            const substituir = confirm('Já existe um arquivo de backup no repositório.\n\nOK = substituir o arquivo do GitHub pelos dados deste navegador.\nCancelar = não alterar nada agora (use "Carregar do GitHub" para baixar o backup).');
-            if (!substituir) {
-                atualizarStatusNuvem('offline', 'GitHub: configurado (sem envio)');
-                return;
-            }
-            ultimoShaNuvem = remoto.sha;
+
+        if (remoto.sha === ultimoShaNuvem) {
+            alert('Conexão com o GitHub OK. Este navegador já está em dia.');
+            if (alteracoesNaoEnviadas) agendarBackupNuvem();
+            else atualizarStatusNuvem('synced', 'GitHub: em dia');
+            return;
         }
-        const ok = await enviarBackupNuvem();
-        alert(ok ? 'Conexão com o GitHub OK. Backup salvo no repositório privado!' : `Não foi possível enviar para o GitHub.\n\n${ultimoErroNuvem}`);
+
+        // Já existe backup que este navegador não conhece: o padrão é CARREGAR, nunca sobrescrever.
+        const temDadosLocais = !dadosLocaisVazios();
+        const aviso = temDadosLocais
+            ? 'Já existe um backup no GitHub e este navegador também tem dados.\n\nOK = CARREGAR o backup do GitHub aqui (substitui os dados deste navegador).\nCancelar = não alterar nada (a sincronização automática fica pausada).'
+            : 'Já existe um backup no GitHub.\n\nOK = carregar os dados do GitHub neste navegador.\nCancelar = não alterar nada.';
+        if (confirm(aviso)) {
+            aplicarRemotoNoNavegador(remoto);
+            alert('Dados carregados do GitHub com sucesso!');
+        } else {
+            conflitoNuvem = true;
+            atualizarStatusNuvem('error', 'GitHub: pausado — clique em "Sincronizar GitHub"');
+        }
     } catch (err) {
         tratarErroNuvem(err, 'falha na conexão');
         alert(`Não foi possível acessar o GitHub.\n\n${ultimoErroNuvem}`);
@@ -740,6 +909,8 @@ function salvarNoNavegador(opcoes = {}) {
     localStorage.setItem(CHAVE_STORAGE_DADOS, JSON.stringify(dados));
 
     if (agendarNuvem) {
+        alteracoesNaoEnviadas = true;
+        salvarEstadoSync();
         agendarBackupNuvem();
     }
 }
@@ -881,93 +1052,15 @@ function obterNovaCor(siglaAtual = null) {
     return paletaCores[Math.floor(Math.random() * (paletaCores.length - 1))];
 }
 
-function obterDiasDesdeUltimoBackup() {
-    const dataSalva = localStorage.getItem(CHAVE_DATA_ULTIMO_BACKUP);
-    if (!dataSalva) return null;
-
-    const dataBackup = new Date(dataSalva);
-    if (Number.isNaN(dataBackup.getTime())) return null;
-
-    const hoje = new Date();
-    hoje.setHours(0, 0, 0, 0);
-    dataBackup.setHours(0, 0, 0, 0);
-
-    return Math.max(0, Math.floor((hoje - dataBackup) / 86400000));
-}
-
-function formatarDataBackup(data) {
-    return new Date(data).toLocaleDateString("pt-BR");
-}
-
-function atualizarAvisoBackup() {
-    const aviso = document.getElementById("avisoBackup");
-    if (!aviso) return;
-
-    if (avisoBackupDispensadoNestaSessao) {
-        aviso.style.display = "none";
-        return;
-    }
-
-    const dataSalva = localStorage.getItem(CHAVE_DATA_ULTIMO_BACKUP);
-    const dias = obterDiasDesdeUltimoBackup();
-
-    if (dias !== null && dias <= 7) {
-        aviso.style.display = "none";
-        return;
-    }
-
-    let classe = "backup-aviso backup-aviso-amarelo";
-    let titulo = "Lembrete de exportação";
-    let mensagem = "Já faz mais de uma semana desde a última exportação manual. Recomendamos exportar uma cópia JSON.";
-    let detalhe = dataSalva
-        ? `Última exportação registrada: ${formatarDataBackup(dataSalva)} (${dias} dia(s) atrás).`
-        : "Ainda não há uma exportação manual registrada neste navegador.";
-
-    if (dias === null || dias >= 30) {
-        classe = "backup-aviso backup-aviso-critico";
-        titulo = "Atenção: exportação recomendada";
-        mensagem = "Há 30 dias ou mais sem exportação manual. Exporte seus dados quando desejar uma cópia local.";
-    } else if (dias >= 15) {
-        classe = "backup-aviso backup-aviso-laranja";
-        titulo = "Exportação atrasada";
-        mensagem = "Já faz pelo menos 15 dias desde a última exportação manual.";
-    }
-
-    aviso.className = classe;
-    aviso.innerHTML = `
-        <div class="backup-aviso-conteudo">
-            <strong>${titulo}</strong>
-            <span>${mensagem}</span>
-            <small>${detalhe}</small>
-        </div>
-        <div class="backup-aviso-acoes">
-            <button type="button" class="btn btn-primary" onclick="exportarBackup()">Exportar JSON</button>
-            ${dias === null || dias >= 30
-                ? '<button type="button" class="btn btn-outline" onclick="dispensarAvisoBackup()">Ocultar aviso</button>'
-                : ''}
-        </div>
-    `;
-    aviso.style.display = "flex";
-}
-
-function dispensarAvisoBackup() {
-    avisoBackupDispensadoNestaSessao = true;
-    atualizarAvisoBackup();
-}
-
 async function init() {
     registrarServiceWorker();
     const tinhaDadosLocais = carregarDoNavegador();
     recalcularEstruturaTabela();
     configurarEventosGlobais();
-    atualizarAvisoBackup();
 
+    carregarEstadoSync();
     if (nuvemConfigurada()) {
-        if (!tinhaDadosLocais || (dadosIniciais.length === 0 && !(config.tituloBase || '').trim())) {
-            await buscarBackupNuvem(true);
-        } else {
-            atualizarStatusNuvem('synced', 'Nuvem: configurada');
-        }
+        await verificarAtualizacaoRemota();
     } else {
         atualizarStatusNuvem('offline');
     }
@@ -1347,7 +1440,13 @@ function normalizarNomeIrmao(nome) {
         .toLocaleLowerCase("pt-BR");
 }
 
+
 function abrirModalEditarIrmao() {
+    definirVisaoEditarIrmao('edicao');
+    document.getElementById('modalEditarIrmaoLista').classList.add('show');
+}
+
+function renderizarListaEdicaoIrmao() {
     const lista = document.getElementById('listaEdicaoIrmao');
     lista.innerHTML = '';
     const ordenados = dadosIniciais
@@ -1372,7 +1471,34 @@ function abrirModalEditarIrmao() {
         item.append(nome, botao);
         lista.appendChild(item);
     });
-    document.getElementById('modalEditarIrmaoLista').classList.add('show');
+}
+
+// Alterna a janela entre "Editar Nome" (padrão) e "Corrigir duplicados"
+function definirVisaoEditarIrmao(visao) {
+    const duplicados = visao === 'duplicados';
+    const titulo = document.getElementById('tituloModalEditarIrmao');
+    const botao = document.getElementById('btnAlternarDuplicados');
+    const listaEdicao = document.getElementById('listaEdicaoIrmao');
+    const listaDup = document.getElementById('listaDuplicidades');
+
+    titulo.textContent = duplicados ? 'Corrigir duplicados' : 'Editar Nome';
+    listaEdicao.style.display = duplicados ? 'none' : '';
+    listaDup.style.display = duplicados ? '' : 'none';
+    botao.classList.toggle('ativo', duplicados);
+
+    if (duplicados) {
+        botao.textContent = '← Voltar para Editar';
+        renderizarGerenciadorDuplicidades();
+    } else {
+        const qtd = obterGruposDuplicados().length;
+        botao.textContent = qtd > 0 ? `Corrigir duplicados (${qtd})` : 'Corrigir duplicados';
+        renderizarListaEdicaoIrmao();
+    }
+}
+
+function alternarVisaoDuplicados() {
+    const emDuplicados = document.getElementById('listaDuplicidades').style.display !== 'none';
+    definirVisaoEditarIrmao(emDuplicados ? 'edicao' : 'duplicados');
 }
 
 function iniciarEdicaoNomeIrmao(index) {
@@ -1568,11 +1694,6 @@ function obterGruposDuplicados() {
     });
     return [...grupos.values()].filter(grupo => grupo.length > 1)
         .sort((a, b) => a[0].nome.localeCompare(b[0].nome, 'pt-BR'));
-}
-
-function abrirModalDuplicidades() {
-    renderizarGerenciadorDuplicidades();
-    document.getElementById('modalDuplicidades').classList.add('show');
 }
 
 function renderizarGerenciadorDuplicidades() {
@@ -2192,10 +2313,6 @@ function exportarBackup() {
     document.body.appendChild(downloadAnchorNode);
     downloadAnchorNode.click();
     downloadAnchorNode.remove();
-
-    localStorage.setItem(CHAVE_DATA_ULTIMO_BACKUP, new Date().toISOString());
-    avisoBackupDispensadoNestaSessao = false;
-    atualizarAvisoBackup();
 }
 
 function aplicarConteudoImportado(conteudo) {
@@ -2523,6 +2640,7 @@ window.addEventListener('online', () => {
 });
 document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') descarregarBackupPendente();
+    else if (Date.now() - ultimaVerificacaoRemota > 30000) verificarAtualizacaoRemota();
 });
 window.addEventListener('pagehide', descarregarBackupPendente);
 

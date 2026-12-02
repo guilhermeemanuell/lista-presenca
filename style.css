@@ -500,7 +500,7 @@ body.modo-selecao-colunas th.date-col { cursor: pointer; }
 @media print {
     body { background-color: white; padding: 0; font-size: 10px; }
     .toolbar, .instruction, #menuDropdown, .modal-overlay, .btn-nav, .btn-edit-title,
-    .column-move-actions, .btn-undo-move, .action-bar, .checkbox-coluna, .backup-aviso { display: none !important; }
+    .column-move-actions, .btn-undo-move, .action-bar, .checkbox-coluna { display: none !important; }
     .table-container { box-shadow: none; border: none; max-height: none; overflow: visible; }
     table { white-space: normal; min-width: 0; table-layout: auto; }
     thead th { position: static; }
@@ -538,13 +538,32 @@ body.modo-selecao-colunas th.date-col { cursor: pointer; }
     .table-container { max-width: 100%; max-height: none; overflow: visible; }
 }
 
-.backup-aviso { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 0 var(--space-3); padding: 14px 16px; border: 1px solid; border-radius: var(--radius); box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
-.backup-aviso-amarelo { background: #fffbeb; border-color: #fcd34d; color: #92400e; }
-.backup-aviso-laranja { background: #fff7ed; border-color: #fdba74; color: #9a3412; }
-.backup-aviso-critico { background: #fef2f2; border-color: #fca5a5; color: #991b1b; }
-.backup-aviso-conteudo { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.backup-aviso-conteudo strong { font-size: 14px; }
-.backup-aviso-conteudo span { font-size: 13px; }
-.backup-aviso-conteudo small { font-size: 11px; opacity: 0.85; }
-.backup-aviso-acoes { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; flex-shrink: 0; }
-@media (max-width: 700px) { .backup-aviso { flex-direction: column; align-items: stretch; } .backup-aviso-acoes { justify-content: stretch; } }
+/* Cabeçalho do modal com ações à direita (Editar Nome / Corrigir duplicados) */
+.modal-header-actions { display: flex; align-items: center; gap: 10px; }
+.btn-header-small { height: 32px; padding: 0 12px; font-size: 12.5px; }
+.btn-duplicados { border-color: #f59e0b; color: #b45309; }
+.btn-duplicados:hover { background-color: #fffbeb; border-color: #f59e0b; }
+.btn-duplicados.ativo { background-color: #f59e0b; color: #fff; }
+
+/* Exportar / Importar dentro da engrenagem */
+.local-backup-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+
+/* Telas pequenas (notebooks): barra de ferramentas mais compacta */
+@media screen and (max-width: 1440px) {
+    .toolbar { gap: 6px; padding: 8px; }
+    .toolbar .btn { height: 34px; padding: 0 10px; font-size: 12.5px; gap: 6px; }
+    .toolbar .btn svg { width: 15px; height: 15px; }
+}
+
+/* Corrigir duplicados */
+#listaDuplicidades { padding: 10px; gap: 12px; display: flex; flex-direction: column; }
+.duplicate-group { border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; background: var(--bg-surface); display: flex; flex-direction: column; gap: 8px; }
+.duplicate-group-title { font-weight: 700; color: var(--text-main); font-size: 14px; }
+.duplicate-group-help { font-size: 12.5px; color: var(--text-muted); margin: 0; }
+.duplicate-choice { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; cursor: pointer; font-size: 14px; }
+.duplicate-choice:hover { background: var(--bg-body); }
+.duplicate-choice input { accent-color: var(--primary); flex: 0 0 auto; }
+.duplicate-choice span { flex: 1 1 auto; min-width: 0; }
+.duplicate-choice small { color: var(--text-muted); font-size: 12px; white-space: nowrap; }
+.duplicate-merge-button { align-self: flex-end; margin-top: 4px; }
+.local-backup-actions label.btn { color: var(--text-main); font-weight: 600; font-size: 13.5px; margin: 0; }
