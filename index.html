@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#4f46e5">
+    <title>Lista de Presença</title>
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/png" href="favicon.png">
+    <link rel="apple-touch-icon" href="favicon.png">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <div class="toolbar">
+        <button class="btn btn-primary" onclick="window.print()">
+            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
+            Imprimir Lista
+        </button>
+        
+        <button class="btn btn-outline-blue" onclick="abrirModalAdicionar()">
+            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+            Adicionar Nome
+        </button>
+
+        <button class="btn btn-outline" style="border-color: #a5b4fc; color: var(--primary);" onclick="abrirModalEditarIrmao()">
+            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 20h9M16.5 3.5a2.12 2.12 0 013 3L8 18l-4 1 1-4 11.5-11.5z"></path></svg>
+            Editar Nome
+        </button>
+
+        <button class="btn btn-outline" style="border-color: #f59e0b; color: #b45309;" onclick="abrirModalDuplicidades()">
+            Corrigir duplicados
+        </button>
+
+        <button class="btn btn-outline" id="btnSelecionarColunas" style="border-color: #a5b4fc; color: var(--primary);" onclick="alternarModoSelecaoColunas()">
+            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path></svg>
+            Selecionar colunas
+        </button>
+
+        <button class="btn btn-outline" style="border-color: #fca5a5; color: var(--danger);" onclick="abrirModalRemover()">
+            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+            Remover Nome
+        </button>
+
+        <button class="btn btn-outline" style="border-color: #a5b4fc; color: var(--primary);" onclick="abrirModalJustificativas()">
+            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+            Justificativas
+        </button>
+
+        <button class="btn btn-outline" style="border-color: #a5b4fc; color: var(--primary);" onclick="sincronizarNuvemManual()">
+            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+            Sincronizar Nuvem
+        </button>
+
+        <button class="btn btn-outline" onclick="exportarBackup()">
+            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+            Exportar
+        </button>
+        
+        <label class="btn btn-outline" for="importFile" style="cursor: pointer;">
+            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+            Importar
+        </label>
+        <input type="file" id="importFile" accept=".json" style="display: none;" onchange="importarBackup(event)">
+        
+        <div class="instruction">
+            <span id="statusNuvem" class="cloud-status cloud-offline">Nuvem: não configurada</span>
+        </div>
+    </div>
+
+    <div id="avisoBackup" class="backup-aviso" role="status" aria-live="polite" style="display: none;"></div>
+
+    <div id="barraAcoesColunas" class="action-bar" style="display:none;" role="toolbar" aria-label="Ações das colunas selecionadas">
+        <span class="action-bar-info" id="infoSelecaoColunas">0 colunas selecionadas</span>
+        <div class="action-bar-buttons">
+            <button type="button" class="btn btn-outline" id="btnMoverBlocoEsq" onclick="moverBlocoSelecionado(-1)" title="Mover bloco uma posição à esquerda">← Mover</button>
+            <button type="button" class="btn btn-outline" id="btnMoverBlocoDir" onclick="moverBlocoSelecionado(1)" title="Mover bloco uma posição à direita">Mover →</button>
+            <button type="button" class="btn btn-warning" onclick="limparPresencasSelecionadas()">Limpar presenças</button>
+            <button type="button" class="btn btn-danger" onclick="limparColunasInteiras()">Limpar coluna inteira</button>
+            <button type="button" class="btn btn-outline" onclick="cancelarSelecaoColunas()">Cancelar seleção</button>
+        </div>
+    </div>
+
+    <div class="table-container">
+        <table id="tabelaPresenca">
+            <thead>
+                <tr>
+                    <th colspan="15" class="header-top" id="headerTop">
+                        <div class="header-top-content">
+                            <button type="button" id="navPageLeft" class="btn-nav nav-left" onclick="navegarPagina(-1)" title="Página anterior">&#8592;</button>
+                            
+                            <div class="header-top-title">
+                                <span id="pageIndicator" class="page-indicator">Página 1</span>
+                                <button type="button" id="btnDesfazerMovimentacao" class="btn-undo-move" onclick="desfazerMovimentacaoColuna()" style="display:none">Desfazer movimentação</button>
+                                <span id="tituloPrincipal">Lista de Presença</span>
+                                <button class="btn-edit-title" onclick="abrirModalConfig()" title="Configurar Título e Chaves da Nuvem">
+                                    <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                                </button>
+                            </div>
+
+                            <button type="button" id="navPageRight" class="btn-nav nav-right" onclick="navegarPagina(1)" title="Próxima página">&#8594;</button>
+                        </div>
+                    </th>
+                </tr>
+                <tr id="cabecalhoDatas">
+                    <th>#</th>
+                    <th>Nome</th>
+                </tr>
+            </thead>
+            <tbody id="corpoTabela"></tbody>
+        </table>
+    </div>
+
+    <div id="menuDropdown"></div>
+
+    <!-- MODAIS -->
+    <div class="modal-overlay" id="modalEditarData">
+        <div class="modal-content" style="max-width: 350px;">
+            <div class="modal-header"><h2 class="modal-title">Alterar Data</h2><button class="modal-close" onclick="fecharModal('modalEditarData')">&times;</button></div>
+            <div class="form-group"><label for="inputNovaData">Data (DD/MM/AA)</label><input type="text" id="inputNovaData" class="form-input" maxlength="10"></div>
+            <div class="modal-actions"><button class="btn btn-outline" onclick="fecharModal('modalEditarData')">Cancelar</button><button class="btn btn-primary" onclick="salvarDataInline()">Salvar</button></div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="modalEditarTipo">
+        <div class="modal-content" style="max-width: 350px;">
+            <div class="modal-header"><h2 class="modal-title">Alterar Sigla</h2><button class="modal-close" onclick="fecharModal('modalEditarTipo')">&times;</button></div>
+            <div class="form-group"><label for="inputNovoTipo">Sigla ou descrição</label><input type="text" id="inputNovoTipo" class="form-input" maxlength="30"></div>
+            <div class="modal-actions"><button class="btn btn-outline" onclick="fecharModal('modalEditarTipo')">Cancelar</button><button class="btn btn-primary" onclick="salvarTipoInline()">Salvar</button></div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="modalConfig">
+        <div class="modal-content" style="max-width: 520px;">
+            <div class="modal-header">
+                <h2 class="modal-title">Título e Chaves da Nuvem</h2>
+                <button class="modal-close" onclick="fecharModal('modalConfig')">&times;</button>
+            </div>
+            <p class="modal-help">
+                O título base, os nomes e as justificativas são tratados como dados pessoais: ficam apenas no seu navegador e na sua nuvem privada, nunca no código público.
+            </p>
+            <div class="form-group">
+                <label for="inputTituloBase">Título Base (dado pessoal)</label>
+                <input type="text" id="inputTituloBase" class="form-input" placeholder="Ex.: Meu Grupo / Organização">
+            </div>
+            <hr class="modal-divider">
+            <div class="form-group">
+                <label for="inputFirebaseApiKey">Chave API (Firebase Web API Key)</label>
+                <input type="password" id="inputFirebaseApiKey" class="form-input" autocomplete="off" placeholder="AIzaSy...">
+            </div>
+            <div class="form-group">
+                <label for="inputFirebaseProjectId">Project ID (Firestore)</label>
+                <input type="text" id="inputFirebaseProjectId" class="form-input" autocomplete="off" placeholder="meu-projeto-firebase">
+            </div>
+            <div class="form-group">
+                <label for="inputFirebaseDocPath">Caminho do Documento Privado (coleção/documento)</label>
+                <input type="text" id="inputFirebaseDocPath" class="form-input" autocomplete="off" placeholder="registros_privados/minha_lista">
+            </div>
+            <label class="checkbox-inline">
+                <input type="checkbox" id="inputAutoSyncNuvem">
+                Backup automático na nuvem ao alterar registros
+            </label>
+            <div class="modal-actions">
+                <button class="btn btn-outline" onclick="fecharModal('modalConfig')">Cancelar</button>
+                <button class="btn btn-outline-blue" onclick="baixarDaNuvemAgora()">Baixar da nuvem</button>
+                <button class="btn btn-primary" onclick="salvarConfiguracao()">Salvar</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="modalAdicionar">
+        <div class="modal-content">
+            <div class="modal-header"><h2 class="modal-title">Adicionar Nome</h2><button class="modal-close" onclick="fecharModal('modalAdicionar')">&times;</button></div>
+            <div class="form-group"><label for="nomeNovoIrmao">Nome Completo</label><input type="text" id="nomeNovoIrmao" class="form-input" placeholder="Digite o nome..." onkeypress="if(event.key === 'Enter') salvarNovoIrmao()"></div>
+            <div class="form-group"><label for="mesInicioIrmao">A partir de qual mês e ano fará parte?</label><input type="month" id="mesInicioIrmao" class="form-input" required></div>
+            <div class="modal-actions"><button class="btn btn-outline" onclick="fecharModal('modalAdicionar')">Cancelar</button><button class="btn btn-primary" onclick="salvarNovoIrmao()">Adicionar</button></div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="modalRemoverLista">
+        <div class="modal-content" style="max-width: 600px;">
+            <div class="modal-header"><h2 class="modal-title">Remover Nome</h2><button class="modal-close" onclick="fecharModal('modalRemoverLista')">&times;</button></div>
+            <div class="member-tabs" role="tablist"><button type="button" class="member-tab active" id="abaIrmaosAtivos" onclick="alternarAbaGerenciamentoIrmaos('ativos')">Ativos</button><button type="button" class="member-tab" id="abaIrmaosDesligados" onclick="alternarAbaGerenciamentoIrmaos('desligados')">Desligados</button></div>
+            <div class="remove-list" id="listaRemocao"></div>
+            <div class="modal-actions"><button class="btn btn-outline" onclick="fecharModal('modalRemoverLista')">Fechar</button></div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="modalEditarIrmaoLista">
+        <div class="modal-content" style="max-width: 600px;">
+            <div class="modal-header"><h2 class="modal-title">Editar Nome</h2><button class="modal-close" onclick="fecharModal('modalEditarIrmaoLista')">&times;</button></div>
+            <div class="remove-list" id="listaEdicaoIrmao"></div>
+            <div class="modal-actions"><button class="btn btn-outline" onclick="fecharModal('modalEditarIrmaoLista')">Fechar</button></div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="modalEditarNomeIrmao">
+        <div class="modal-content" style="max-width: 420px;">
+            <div class="modal-header"><h2 class="modal-title">Alterar Nome</h2><button class="modal-close" onclick="fecharModal('modalEditarNomeIrmao')">&times;</button></div>
+            <div class="form-group"><label for="nomeEditadoIrmao">Nome Completo</label><input type="text" id="nomeEditadoIrmao" class="form-input" onkeypress="if(event.key === 'Enter') salvarNomeEditadoIrmao()"></div>
+            <div class="modal-actions"><button class="btn btn-outline" onclick="fecharModal('modalEditarNomeIrmao')">Cancelar</button><button class="btn btn-primary" onclick="salvarNomeEditadoIrmao()">Salvar</button></div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="modalDuplicidades">
+        <div class="modal-content" style="max-width: 720px;">
+            <div class="modal-header"><h2 class="modal-title">Duplicados</h2><button class="modal-close" onclick="fecharModal('modalDuplicidades')">&times;</button></div>
+            <div class="remove-list" id="listaDuplicidades" style="max-height: 430px;"></div>
+            <div class="modal-actions"><button class="btn btn-outline" onclick="fecharModal('modalDuplicidades')">Fechar</button></div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="modalConfirmarRemocao">
+        <div class="modal-content" style="max-width: 400px;">
+            <div class="modal-header"><h2 class="modal-title" style="color: var(--danger);">Atenção!</h2><button class="modal-close" onclick="fecharModal('modalConfirmarRemocao')">&times;</button></div>
+            <p class="alert-text" id="textoConfirmacao"></p>
+            <div class="form-group"><label for="mesSaidaIrmao">Mês e ano de saída</label><input type="month" id="mesSaidaIrmao" class="form-input" required></div>
+            <div class="modal-actions"><button class="btn btn-outline" onclick="fecharModal('modalConfirmarRemocao')">Cancelar</button><button class="btn btn-danger" onclick="confirmarRemocao()">Confirmar</button></div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="modalJustificativas">
+        <div class="modal-content" style="max-width: 600px;">
+            <div class="modal-header"><h2 class="modal-title">Justificativas</h2><button class="modal-close" onclick="fecharModal('modalJustificativas')">&times;</button></div>
+            <div class="form-group justification-form">
+                <div class="justification-form-field justification-sigla-field"><label for="novaSigla">Sigla</label><input type="text" id="novaSigla" class="form-input" maxlength="5" style="text-transform: uppercase;"></div>
+                <div class="justification-form-field justification-description-field"><label for="novaJustificativa">Descrição</label><input type="text" id="novaJustificativa" class="form-input" onkeypress="if(event.key === 'Enter') salvarJustificativa()"></div>
+                <button class="btn btn-primary" id="btnSalvarJust" style="height: 40px;" onclick="salvarJustificativa()">Adicionar</button>
+                <button class="btn btn-outline" id="btnCancelarEdicao" style="height: 40px; display: none;" onclick="cancelarEdicaoJustificativa()">Cancelar</button>
+            </div>
+            <div style="display: flex; gap: 8px; margin: 12px 0 4px;">
+                <button type="button" class="btn btn-outline" onclick="exportarJustificativas()">Exportar</button>
+                <button type="button" class="btn btn-outline" onclick="document.getElementById('arquivoImportarJustificativas').click()">Importar</button>
+                <input type="file" id="arquivoImportarJustificativas" accept=".json" style="display: none;" onchange="importarJustificativas(event)">
+            </div>
+            <div class="remove-list" id="listaJustificativas" style="max-height: 250px;"></div>
+            <div class="modal-actions"><button class="btn btn-outline" onclick="fecharModal('modalJustificativas')">Fechar</button></div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="modalConfirmarRemocaoJustificativa">
+        <div class="modal-content" style="max-width: 400px;">
+            <div class="modal-header"><h2 class="modal-title" style="color: var(--danger);">Atenção!</h2><button class="modal-close" onclick="fecharModal('modalConfirmarRemocaoJustificativa')">&times;</button></div>
+            <p class="alert-text" id="textoConfirmacaoJustificativa"></p>
+            <div class="modal-actions"><button class="btn btn-outline" onclick="fecharModal('modalConfirmarRemocaoJustificativa')">Cancelar</button><button class="btn btn-danger" onclick="confirmarRemocaoJustificativa()">Confirmar</button></div>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
