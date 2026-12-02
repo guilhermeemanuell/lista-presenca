@@ -1,7 +1,7 @@
 {
   "name": "Lista de Presença",
   "short_name": "Presença",
-  "description": "PWA de controle de presença com armazenamento local, backup automático em nuvem e exportação.",
+  "description": "PWA de controle de presença com armazenamento local, sincronização em repositório privado no GitHub e exportação JSON.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -49,7 +49,7 @@
 
         <button class="btn btn-outline" style="border-color: #a5b4fc; color: var(--primary);" onclick="sincronizarNuvemManual()">
             <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
-            Sincronizar Nuvem
+            Sincronizar GitHub
         </button>
 
         <button class="btn btn-outline" onclick="exportarBackup()">
@@ -64,7 +64,7 @@
         <input type="file" id="importFile" accept=".json" style="display: none;" onchange="importarBackup(event)">
         
         <div class="instruction">
-            <span id="statusNuvem" class="cloud-status cloud-offline">Nuvem: não configurada</span>
+            <span id="statusNuvem" class="cloud-status cloud-offline">GitHub: não configurado</span>
         </div>
     </div>
 
@@ -93,7 +93,7 @@
                                 <span id="pageIndicator" class="page-indicator">Página 1</span>
                                 <button type="button" id="btnDesfazerMovimentacao" class="btn-undo-move" onclick="desfazerMovimentacaoColuna()" style="display:none">Desfazer movimentação</button>
                                 <span id="tituloPrincipal">Lista de Presença</span>
-                                <button class="btn-edit-title" onclick="abrirModalConfig()" title="Configurar Título e Chaves da Nuvem">
+                                <button class="btn-edit-title" onclick="abrirModalConfig()" title="Configurar Título e Repositório Privado GitHub">
                                     <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
                                 </button>
                             </div>
@@ -131,39 +131,54 @@
     </div>
 
     <div class="modal-overlay" id="modalConfig">
-        <div class="modal-content" style="max-width: 520px;">
+        <div class="modal-content" style="max-width: 560px;">
             <div class="modal-header">
-                <h2 class="modal-title">Título e Chaves da Nuvem</h2>
+                <h2 class="modal-title">Título e Repositório Privado (GitHub)</h2>
                 <button class="modal-close" onclick="fecharModal('modalConfig')">&times;</button>
             </div>
             <p class="modal-help">
-                O título base, os nomes e as justificativas são tratados como dados pessoais: ficam apenas no seu navegador e na sua nuvem privada, nunca no código público.
+                O título base, os nomes, as justificativas e o token ficam armazenados apenas no seu navegador e sincronizados com o seu repositório privado no GitHub.
             </p>
             <div class="form-group">
                 <label for="inputTituloBase">Título Base (dado pessoal)</label>
                 <input type="text" id="inputTituloBase" class="form-input" placeholder="Ex.: Meu Grupo / Organização">
             </div>
             <hr class="modal-divider">
-            <div class="form-group">
-                <label for="inputFirebaseApiKey">Chave API (Firebase Web API Key)</label>
-                <input type="password" id="inputFirebaseApiKey" class="form-input" autocomplete="off" placeholder="AIzaSy...">
+            <div class="config-grid">
+                <div class="form-group">
+                    <label for="inputGithubOwner">Usuário / Dono do Repositório</label>
+                    <input type="text" id="inputGithubOwner" class="form-input" autocomplete="off" placeholder="seu-usuario">
+                </div>
+                <div class="form-group">
+                    <label for="inputGithubRepo">Nome do Repositório Privado</label>
+                    <input type="text" id="inputGithubRepo" class="form-input" autocomplete="off" placeholder="registros-privados">
+                </div>
+                <div class="form-group">
+                    <label for="inputGithubBranch">Branch</label>
+                    <input type="text" id="inputGithubBranch" class="form-input" autocomplete="off" placeholder="main">
+                </div>
+                <div class="form-group">
+                    <label for="inputGithubPath">Caminho do Arquivo JSON</label>
+                    <input type="text" id="inputGithubPath" class="form-input" autocomplete="off" placeholder="dados/presenca.json">
+                </div>
             </div>
             <div class="form-group">
-                <label for="inputFirebaseProjectId">Project ID (Firestore)</label>
-                <input type="text" id="inputFirebaseProjectId" class="form-input" autocomplete="off" placeholder="meu-projeto-firebase">
-            </div>
-            <div class="form-group">
-                <label for="inputFirebaseDocPath">Caminho do Documento Privado (coleção/documento)</label>
-                <input type="text" id="inputFirebaseDocPath" class="form-input" autocomplete="off" placeholder="registros_privados/minha_lista">
+                <label for="inputGithubToken">Token Unitário (Fine-grained PAT com Contents: Read &amp; Write)</label>
+                <div class="token-input-wrapper">
+                    <input type="password" id="inputGithubToken" class="form-input" autocomplete="off" placeholder="github_pat_...">
+                    <button type="button" class="btn btn-outline btn-toggle-token" id="btnToggleToken" onclick="alternarVisibilidadeToken()">Mostrar</button>
+                </div>
             </div>
             <label class="checkbox-inline">
                 <input type="checkbox" id="inputAutoSyncNuvem">
-                Backup automático na nuvem ao alterar registros
+                Salvar automaticamente no GitHub privado após cada alteração
             </label>
-            <div class="modal-actions">
-                <button class="btn btn-outline" onclick="fecharModal('modalConfig')">Cancelar</button>
-                <button class="btn btn-outline-blue" onclick="baixarDaNuvemAgora()">Baixar da nuvem</button>
-                <button class="btn btn-primary" onclick="salvarConfiguracao()">Salvar</button>
+            <div class="modal-actions config-actions">
+                <button type="button" class="btn btn-outline-blue" onclick="baixarDaNuvemAgora()">Carregar do GitHub</button>
+                <div class="modal-actions-right">
+                    <button type="button" class="btn btn-outline" onclick="fecharModal('modalConfig')">Cancelar</button>
+                    <button type="button" class="btn btn-primary" onclick="salvarConfiguracao()">Salvar e Sincronizar</button>
+                </div>
             </div>
         </div>
     </div>

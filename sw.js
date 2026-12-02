@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lista-presenca-pwa-v1';
+const CACHE_NAME = 'lista-presenca-github-pwa-v1';
 const ASSETS_ESTATICOS = [
   './',
   './index.html',
