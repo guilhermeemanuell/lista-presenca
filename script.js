@@ -66,7 +66,7 @@ const paletaCores = [
     { fundo: "#ccfbf1", texto: "#134e4a", bolinha: "#0d9488" }
 ];
 
-const VERSAO_APP = '2026-12-03.3';
+const VERSAO_APP = '2026-12-03.4';
 
 function registrarServiceWorker() {
     if (!('serviceWorker' in navigator) || !(location.protocol === 'https:' || location.hostname === 'localhost')) return;
@@ -2959,7 +2959,16 @@ function pdfCor(css, padrao) {
 }
 
 function pdfLarguraTexto(texto, tamanho, negrito) {
-    return String(texto).length * tamanho * (negrito ? 0.56 : 0.52);
+    // Estimativa por tipo de caractere (Helvetica): maiúsculas e "m/w" são mais largas
+    let em = 0;
+    for (const c of String(texto)) {
+        if (/[A-ZÀ-ÝÇ]/.test(c)) em += 0.70;
+        else if (/[0-9]/.test(c)) em += 0.556;
+        else if (/[mwMW]/.test(c)) em += 0.80;
+        else if (/[ijl.,:;'!|\/ ]/.test(c)) em += 0.27;
+        else em += 0.53;
+    }
+    return em * tamanho * (negrito ? 1.07 : 1);
 }
 
 function pdfAjustar(texto, larguraMax, tamanho, negrito) {
@@ -2971,11 +2980,11 @@ function pdfAjustar(texto, larguraMax, tamanho, negrito) {
 
 function gerarPdfLista() {
     const LARG = 842, ALT = 595, M = 22;
-    const POR_PAGINA = 44; // mesma capacidade da impressão em A4 horizontal
-    const wNum = 20, wPerc = 44, wNome = 190;
+    const FONTE = 10.5; // 14px da impressão = 10,5pt
+    const wNum = 22, wPerc = 46, wNome = 176;
     const wData = (LARG - 2 * M - wNum - wNome - wPerc) / 12;
-    const altCab = 26, topoConteudo = 34;
-    const altLinha = (ALT - 2 * M - topoConteudo - altCab) / POR_PAGINA;
+    const altCab = 28, topoConteudo = 38;
+    const altLinha = 15.5;
     const baseLinha = tam => altLinha / 2 + tam * 0.35; // centraliza o texto na linha
 
     // Lê o conteúdo diretamente da tabela (todas as 12 colunas, inclusive as ocultas no celular)
@@ -3001,7 +3010,7 @@ function gerarPdfLista() {
         };
     });
 
-    const porPagina = POR_PAGINA;
+    const porPagina = Math.max(1, Math.floor((ALT - 2 * M - topoConteudo - altCab) / altLinha));
     const grupos = [];
     for (let i = 0; i < Math.max(1, linhas.length); i += porPagina) grupos.push(linhas.slice(i, i + porPagina));
 
@@ -3021,36 +3030,36 @@ function gerarPdfLista() {
         };
 
         // Título
-        texto(M, ALT - M - 11, titulo, 10, false, ['0.31', '0.275', '0.898'], 'c', LARG - 2 * M);
-        texto(M, ALT - M - 22, `Página ${paginaAtual + 1}` + (grupos.length > 1 ? ` (${indice + 1}/${grupos.length})` : ''), 7, false, ['0.39', '0.45', '0.55'], 'c', LARG - 2 * M);
+        texto(M, ALT - M - 11, titulo, FONTE, false, ['0.31', '0.275', '0.898'], 'c', LARG - 2 * M);
+        texto(M, ALT - M - 24, `Página ${paginaAtual + 1}` + (grupos.length > 1 ? ` (${indice + 1}/${grupos.length})` : ''), FONTE, false, ['0.39', '0.45', '0.55'], 'c', LARG - 2 * M);
 
         // Cabeçalho da tabela
         let y = ALT - M - topoConteudo;
         let x = M;
         const cinza = ['0.945', '0.961', '0.976'];
-        retangulo(x, y, wNum, altCab, cinza, true); texto(x, y - 16, '#', 8, false, ['0.39', '0.45', '0.55'], 'c', wNum); x += wNum;
-        retangulo(x, y, wNome, altCab, cinza, true); texto(x + 5, y - 16, 'Nome', 8, false, ['0.39', '0.45', '0.55']); x += wNome;
+        retangulo(x, y, wNum, altCab, cinza, true); texto(x, y - 17, '#', FONTE, false, ['0.39', '0.45', '0.55'], 'c', wNum); x += wNum;
+        retangulo(x, y, wNome, altCab, cinza, true); texto(x + 5, y - 17, 'Nome', FONTE, false, ['0.39', '0.45', '0.55']); x += wNome;
         cabecalhos.forEach(h => {
             retangulo(x, y, wData, altCab, cinza, true);
-            texto(x, y - 10, h.data || '---', 8, false, null, 'c', wData);
-            texto(x, y - 20, pdfAjustar(h.tipo, wData - 4, 7, false), 7, false, ['0.2', '0.25', '0.33'], 'c', wData);
+            texto(x, y - 11, h.data || '---', FONTE, false, null, 'c', wData);
+            texto(x, y - 23, pdfAjustar(h.tipo, wData - 2, 9, false), 9, false, ['0.2', '0.25', '0.33'], 'c', wData);
             x += wData;
         });
-        retangulo(x, y, wPerc, altCab, cinza, true); texto(x, y - 16, 'Presença', 7.5, false, ['0.39', '0.45', '0.55'], 'c', wPerc);
+        retangulo(x, y, wPerc, altCab, cinza, true); texto(x, y - 17, 'Presença', FONTE, false, ['0.39', '0.45', '0.55'], 'c', wPerc);
         y -= altCab;
 
         // Linhas
         grupo.forEach(l => {
             x = M;
-            retangulo(x, y, wNum, altLinha, null, true); texto(x, y - baseLinha(6.5), l.num, 6.5, false, ['0.58', '0.64', '0.72'], 'c', wNum); x += wNum;
-            retangulo(x, y, wNome, altLinha, null, true); texto(x + 5, y - baseLinha(9), pdfAjustar(l.nome, wNome - 10, 9, true), 9, true); x += wNome; /* somente o nome em negrito */
+            retangulo(x, y, wNum, altLinha, null, true); texto(x, y - baseLinha(FONTE), l.num, FONTE, false, ['0.58', '0.64', '0.72'], 'c', wNum); x += wNum;
+            retangulo(x, y, wNome, altLinha, null, true); texto(x + 5, y - baseLinha(FONTE), pdfAjustar(l.nome, wNome - 10, FONTE, true), FONTE, true); x += wNome; /* somente o nome em negrito */
             l.celulas.forEach(cel => {
                 retangulo(x, y, wData, altLinha, cel.fundo, true);
-                texto(x, y - baseLinha(9), cel.texto, 9, false, cel.cor, 'c', wData);
+                texto(x, y - baseLinha(FONTE), cel.texto, FONTE, false, cel.cor, 'c', wData);
                 x += wData;
             });
             retangulo(x, y, wPerc, altLinha, ['0.973', '0.98', '0.988'], true);
-            texto(x, y - baseLinha(9), l.perc, 9, false, ['0.31', '0.275', '0.898'], 'c', wPerc);
+            texto(x, y - baseLinha(FONTE), l.perc, FONTE, false, ['0.31', '0.275', '0.898'], 'c', wPerc);
             y -= altLinha;
         });
         return c.join('\n');

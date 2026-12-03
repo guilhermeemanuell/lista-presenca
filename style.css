@@ -772,7 +772,27 @@ button, .btn, td.editable, th.date-col, .menu-item { touch-action: manipulation;
     #cabecalhoDatas th:nth-child(1), #corpoTabela td:nth-child(1) { display: table-cell !important; }
     .header-top-content { position: static !important; width: auto !important; }
 
-    /* Página de impressão: fonte 12 em tudo e negrito somente no nome */
-    table, table * { font-size: 12px !important; font-weight: 400 !important; }
+    /* Página de impressão: fonte 14px em tudo e negrito somente no nome */
+    table, table * { font-size: 14px !important; font-weight: 400 !important; }
     #corpoTabela td:nth-child(2) { font-weight: 700 !important; }
+
+    /* Espaçamentos para a fonte maior (linha mínima de 24px; nomes muito longos quebram em 2 linhas) */
+    @page { size: A4 landscape; margin: 8mm; }
+    #corpoTabela tr { height: 20px !important; }
+    #corpoTabela td { height: 20px !important; min-height: 20px !important; max-height: none !important; line-height: 16px !important; padding: 1px 3px !important; }
+    #corpoTabela td:nth-child(2) { white-space: normal !important; overflow-wrap: anywhere; line-height: 16px !important; }
+    #cabecalhoDatas th { padding: 3px 1px !important; letter-spacing: 0 !important; text-transform: none !important; }
+    .header-top-content { padding: 6px 12px !important; }
+    table { width: 100% !important; min-width: 0 !important; }
+    #cabecalhoDatas th:nth-child(1), #corpoTabela td:nth-child(1) { width: 22px !important; min-width: 0 !important; max-width: none !important; padding: 2px !important; }
+    #cabecalhoDatas th:nth-child(2), #corpoTabela td:nth-child(2) { width: auto !important; min-width: 0 !important; max-width: none !important; }
+    .date-col { width: auto !important; min-width: 0 !important; }
+    #corpoTabela td.editable, #corpoTabela td.fora-periodo-membro { padding-left: 0 !important; padding-right: 0 !important; }
+    .type-col { padding: 2px 0 !important; }
+    td.percentual, #cabecalhoDatas th:last-child { width: 72px !important; min-width: 0 !important; }
+
+    /* Se a lista passar de uma página, repete o cabeçalho (título + datas) nas seguintes */
+    thead { display: table-header-group; }
+    tfoot { display: table-footer-group; }
+    tr { break-inside: avoid; page-break-inside: avoid; }
 }
