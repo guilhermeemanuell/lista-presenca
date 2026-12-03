@@ -779,6 +779,7 @@ button, .btn, td.editable, th.date-col, .menu-item { touch-action: manipulation;
     /* Página de impressão: fonte 14px em tudo e negrito somente no nome */
     table, table * { font-size: 14px !important; font-weight: 400 !important; }
     #corpoTabela td:nth-child(2) { font-weight: 700 !important; }
+    #corpoTabela td.percentual { font-weight: 700 !important; }
 
     /* Espaçamentos para a fonte maior (linha mínima de 24px; nomes muito longos quebram em 2 linhas) */
     @page { size: A4 landscape; margin: 8mm; }
@@ -803,3 +804,6 @@ button, .btn, td.editable, th.date-col, .menu-item { touch-action: manipulation;
 
 /* Nomes: 14px e negrito em toda a aplicação */
 #corpoTabela td.nome-cell { font-size: 14px; font-weight: 700; color: #334155; }
+
+/* Percentual de presença: negrito em todo o sistema (tela, celular e impressão) */
+#corpoTabela td.percentual { font-weight: 700 !important; }

@@ -66,7 +66,7 @@ const paletaCores = [
     { fundo: "#ccfbf1", texto: "#134e4a", bolinha: "#0d9488" }
 ];
 
-const VERSAO_APP = '2026-12-03.6';
+const VERSAO_APP = '2026-12-03.8';
 
 function registrarServiceWorker() {
     if (!('serviceWorker' in navigator) || !(location.protocol === 'https:' || location.hostname === 'localhost')) return;
