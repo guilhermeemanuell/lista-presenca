@@ -572,3 +572,193 @@ body.modo-selecao-colunas th.date-col { cursor: pointer; }
 .search-wrapper { position: sticky; top: 0; }
 .search-wrapper .form-input { width: 100%; }
 .remove-item .member-list-name strong { font-weight: 600; }
+
+/* =====================================================================
+   RESPONSIVIDADE — tablet e smartphone
+   Princípios (regra 8): design minimalista e menor carga de memória.
+   - Smartphone mostra só o essencial; ações secundárias ficam no "Menu".
+   - Nome do registro e cabeçalho (data/sigla) permanecem sempre visíveis
+     durante a rolagem, para o usuário nunca precisar "lembrar" a linha/coluna.
+   - Alvos de toque de pelo menos 44px; campos com 16px (sem zoom no iOS).
+   ===================================================================== */
+
+/* Desktop: o agrupamento das ações não altera o layout original */
+.toolbar-actions { display: contents; }
+.btn-menu-mobile { display: none; }
+.so-mobile { display: none !important; }
+
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+button, .btn, td.editable, th.date-col, .menu-item { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+
+/* Sem efeitos de "hover" em telas de toque */
+@media (hover: none) {
+    td.editable:hover { filter: none; box-shadow: none; }
+    .btn-primary:hover { transform: none; }
+    .nav-left:hover, .nav-right:hover { transform: translateY(-50%); background: rgba(255,255,255,0.5); }
+}
+
+/* ---------- Tablet (até 1024px) ---------- */
+@media screen and (max-width: 1024px) {
+    body {
+        padding: 12px;
+        padding-left: max(12px, env(safe-area-inset-left));
+        padding-right: max(12px, env(safe-area-inset-right));
+        padding-bottom: max(12px, env(safe-area-inset-bottom));
+    }
+    .toolbar .btn { height: 44px; }
+    .btn-icon { min-width: 44px; min-height: 44px; }
+    .form-input { height: 44px; font-size: 16px; }
+    .modal-actions .btn { height: 44px; }
+    .modal-close { width: 44px; height: 44px; font-size: 28px; }
+
+    /* Título e setas ficam sempre na área visível, mesmo com rolagem horizontal */
+    .header-top-content { position: sticky; left: 0; width: calc(100vw - 24px); }
+    .btn-nav { width: 40px; height: 40px; }
+
+    /* Colunas fixas mais enxutas */
+    #cabecalhoDatas th:nth-child(1), #corpoTabela td:nth-child(1) { width: 36px; min-width: 36px; max-width: 36px; }
+    #cabecalhoDatas th:nth-child(2), #corpoTabela td:nth-child(2) { left: 36px; width: 170px; min-width: 170px; max-width: 170px; }
+    .date-col { width: 68px; min-width: 68px; }
+    tbody td { height: 46px; }
+
+    .menu-item { padding: 12px; font-size: 14px; }
+    .column-move-actions button { padding: 6px 12px; font-size: 14px; }
+    .checkbox-coluna input { width: 20px; height: 20px; }
+}
+
+/* ---------- Smartphone (até 700px) ---------- */
+@media screen and (max-width: 700px) {
+    body {
+        padding: 8px;
+        padding-left: max(8px, env(safe-area-inset-left));
+        padding-right: max(8px, env(safe-area-inset-right));
+    }
+    body.modo-selecao-colunas { padding-bottom: 230px; }
+
+    /* Barra de ferramentas: só "Menu" + status; ações aparecem sob demanda */
+    .toolbar { padding: 8px; gap: 8px; margin-bottom: 8px; justify-content: space-between; }
+    .btn-menu-mobile { display: inline-flex; order: 1; }
+    .toolbar .instruction { order: 2; margin-left: auto; min-width: 0; }
+    .toolbar .cloud-status { font-size: 11.5px; padding: 6px 10px; max-width: 100%; white-space: normal; text-align: center; }
+    .toolbar-actions { order: 3; display: none; width: 100%; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .toolbar-actions.aberto { display: grid; }
+    .toolbar-actions .btn { width: 100%; justify-content: center; white-space: normal; text-align: center; line-height: 1.2; padding: 0 6px; gap: 6px; }
+    /* Menu enxuto: só Imprimir, Sincronizar e Configurar (engrenagem) */
+    .toolbar-actions .so-desktop { display: none !important; }
+    .toolbar-actions .so-mobile { display: inline-flex !important; }
+    .btn-edit-title { display: none; }
+    .page-indicator { display: none; }
+
+    /* Cabeçalho da tabela */
+    .header-top-content { padding: 8px 48px; position: relative; width: 100%; }
+    .header-top { font-size: 14px; }
+    .header-top-title { gap: 8px; }
+    .btn-nav { width: 34px; height: 34px; }
+    .nav-left { left: 6px; }
+    .nav-right { right: 6px; }
+
+    /* Tabela: remove o "#" (não essencial) e mantém só o nome fixo à esquerda */
+    #cabecalhoDatas th:nth-child(1), #corpoTabela td:nth-child(1) { display: none; }
+    #cabecalhoDatas th:nth-child(2), #corpoTabela td:nth-child(2) {
+        left: 0; width: 32%; min-width: 0; max-width: none;
+        font-size: 12.5px; line-height: 1.2; white-space: normal;
+        padding: 4px 6px; word-break: break-word;
+    }
+    /* Sem rolagem horizontal: a tabela sempre cabe na largura da tela */
+    body { overflow-x: hidden; }
+    #tabelaPresenca { width: 100%; min-width: 0; white-space: normal; }
+    thead th { padding: 6px 4px; font-size: 10px; }
+    .date-col { width: 18%; min-width: 0; font-size: 12px; padding: 6px 2px; }
+    .type-col { font-size: 10px; padding: 3px 2px; overflow: hidden; text-overflow: ellipsis; }
+    tbody td { height: 46px; padding: 4px 3px; font-size: 12px; }
+    td.editable { font-size: 13px; }
+
+    /* Coluna de percentual rola junto com a tabela (libera espaço na tela pequena) */
+    td.percentual { position: static; box-shadow: none; width: 14%; min-width: 0; padding: 4px 2px; }
+    #cabecalhoDatas th:last-child { position: static; right: auto; width: 14% !important; min-width: 0 !important; font-size: 9px; padding: 6px 2px; letter-spacing: 0; }
+
+    /* Janela de 3 datas: a página tem 12 colunas (filhos 3 a 14); só o grupo escolhido aparece */
+    #tabelaPresenca[data-janela="0"] #cabecalhoDatas th:nth-child(n+6):nth-child(-n+14),
+    #tabelaPresenca[data-janela="0"] #corpoTabela td:nth-child(n+6):nth-child(-n+14) { display: none; }
+    #tabelaPresenca[data-janela="1"] #cabecalhoDatas th:nth-child(n+3):nth-child(-n+5),
+    #tabelaPresenca[data-janela="1"] #cabecalhoDatas th:nth-child(n+9):nth-child(-n+14),
+    #tabelaPresenca[data-janela="1"] #corpoTabela td:nth-child(n+3):nth-child(-n+5),
+    #tabelaPresenca[data-janela="1"] #corpoTabela td:nth-child(n+9):nth-child(-n+14) { display: none; }
+    #tabelaPresenca[data-janela="2"] #cabecalhoDatas th:nth-child(n+3):nth-child(-n+8),
+    #tabelaPresenca[data-janela="2"] #cabecalhoDatas th:nth-child(n+12):nth-child(-n+14),
+    #tabelaPresenca[data-janela="2"] #corpoTabela td:nth-child(n+3):nth-child(-n+8),
+    #tabelaPresenca[data-janela="2"] #corpoTabela td:nth-child(n+12):nth-child(-n+14) { display: none; }
+    #tabelaPresenca[data-janela="3"] #cabecalhoDatas th:nth-child(n+3):nth-child(-n+11),
+    #tabelaPresenca[data-janela="3"] #corpoTabela td:nth-child(n+3):nth-child(-n+11) { display: none; }
+
+    /* Menu de presença vira "bottom sheet" (alcançável com o polegar) */
+    #menuDropdown {
+        left: 50% !important; top: 50% !important; right: auto; bottom: auto;
+        transform: translate(-50%, -50%);
+        width: min(320px, calc(100% - 32px)); min-width: 0; max-height: 80vh; max-height: 80dvh;
+        border-radius: 16px; padding: 8px;
+        box-shadow: 0 10px 30px rgba(0,0,0,0.3), 0 0 0 100vmax rgba(15,23,42,0.4);
+        animation: fadeInModal 0.15s ease-out;
+    }
+    .menu-item { padding: 14px 12px; font-size: 15px; }
+
+    /* Modais como "bottom sheet" em tela cheia na largura */
+    .modal-overlay { align-items: center; padding: 12px; }
+    .modal-content {
+        max-width: 100% !important; width: 100%;
+        border-radius: 16px; gap: 12px;
+        padding: 16px;
+        max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px);
+    }
+    .modal-header { flex-wrap: wrap; gap: 8px; }
+    .modal-title { font-size: 17px; }
+    .modal-actions { gap: 8px; }
+    .modal-actions .btn { flex: 1 1 auto; }
+    .config-actions { flex-direction: column; align-items: stretch; }
+    .config-actions > .btn { width: 100%; }
+    .modal-actions-right { margin-left: 0; width: 100%; }
+    .modal-actions-right .btn { flex: 1 1 auto; }
+    .local-backup-actions .btn { flex: 1 1 auto; }
+    .token-input-wrapper .btn-toggle-token { height: 44px; }
+
+    /* Justificativas */
+    .justification-form { flex-wrap: wrap; }
+    .justification-description-field { flex: 1 1 0; }
+    .justification-form > .btn { flex: 1 1 100%; height: 44px !important; }
+    .justification-color-picker { max-height: 80vh; overflow-y: auto; }
+    .color-dot.pickable { width: 28px; height: 28px; }
+
+    /* Listas */
+    .remove-item { flex-wrap: wrap; }
+    .remove-item > .member-list-actions { width: 100%; justify-content: flex-end; margin-left: 0; }
+    .btn-member-action { height: 40px; }
+    .member-tab { flex: 1 1 0; height: 44px; }
+    .duplicate-choice { flex-wrap: wrap; }
+    .duplicate-merge-button { align-self: stretch; height: 44px; }
+
+    /* Barra de ações de colunas: fixa no rodapé, ao alcance do polegar */
+    .action-bar {
+        position: fixed; left: 0; right: 0; bottom: 0; top: auto; margin: 0;
+        border-radius: 16px 16px 0 0; z-index: 900;
+        padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+        box-shadow: 0 -4px 16px rgba(0,0,0,0.15);
+    }
+    .action-bar-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .action-bar .btn { height: 44px; white-space: normal; line-height: 1.2; }
+    #selecaoTodasPagina { margin-left: 0 !important; justify-content: center; }
+}
+
+/* Celular na horizontal (pouca altura): compacta modais e menus */
+@media screen and (max-height: 500px) and (orientation: landscape) {
+    .modal-overlay { align-items: center; }
+    .modal-content { border-radius: var(--radius); max-width: 560px !important; max-height: 96vh; max-height: 96dvh; }
+    #menuDropdown { max-height: 80vh; max-height: 80dvh; }
+}
+
+/* Impressão: nunca herdar ajustes de tela pequena */
+@media print {
+    .btn-menu-mobile { display: none !important; }
+    .toolbar-actions { display: none !important; }
+    #cabecalhoDatas th:nth-child(1), #corpoTabela td:nth-child(1) { display: table-cell !important; }
+    .header-top-content { position: static !important; width: auto !important; }
+}

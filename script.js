@@ -66,7 +66,7 @@ const paletaCores = [
     { fundo: "#ccfbf1", texto: "#134e4a", bolinha: "#0d9488" }
 ];
 
-const VERSAO_APP = '2026-12-02.4';
+const VERSAO_APP = '2026-12-03.1';
 
 function registrarServiceWorker() {
     if (!('serviceWorker' in navigator) || !(location.protocol === 'https:' || location.hostname === 'localhost')) return;
@@ -378,6 +378,109 @@ function tratarErroNuvem(err, rotulo) {
 }
 
 
+// ---------------------------------------------------------------------
+// Resolução AUTOMÁTICA de diferenças entre este navegador e o GitHub
+// (sem modais). Regras, em ordem:
+//  1. Arquivo não existe no GitHub            -> envia os dados locais.
+//  2. Este navegador está vazio / nunca lançou presenças e nunca sincronizou
+//     -> carrega o GitHub (nunca sobrescreve com dados vazios).
+//  3. Conteúdo idêntico (só mudou o "SHA"/data de gravação)
+//     -> apenas confirma o SHA; nada é enviado nem baixado.
+//  4. Conteúdo diferente -> a versão LOCAL prevalece e é enviada ao GitHub.
+//     A versão anterior fica no histórico de commits do repositório e também
+//     é guardada uma cópia de segurança neste navegador.
+// ---------------------------------------------------------------------
+const CHAVE_COPIA_SEGURANCA = 'sistemaPresencaCopiasSeguranca';
+
+function guardarCopiaSeguranca(rotulo, texto) {
+    try {
+        const lista = JSON.parse(localStorage.getItem(CHAVE_COPIA_SEGURANCA) || '[]');
+        lista.unshift({ rotulo, em: new Date().toISOString(), conteudo: texto });
+        localStorage.setItem(CHAVE_COPIA_SEGURANCA, JSON.stringify(lista.slice(0, 3)));
+    } catch (err) {
+        console.warn('Não foi possível guardar a cópia de segurança:', err);
+    }
+}
+
+function serializarCanonico(valor) {
+    if (Array.isArray(valor)) return '[' + valor.map(serializarCanonico).join(',') + ']';
+    if (valor && typeof valor === 'object') {
+        return '{' + Object.keys(valor).sort().map(k => JSON.stringify(k) + ':' + serializarCanonico(valor[k])).join(',') + '}';
+    }
+    return JSON.stringify(valor === undefined ? null : valor);
+}
+
+function conteudoSemMetadados(obj) {
+    const copia = JSON.parse(JSON.stringify(obj || {}));
+    delete copia.atualizadoEm;
+    if (copia.config) delete copia.config.paginaAtual; // só indica a página que estava aberta
+    return serializarCanonico(copia);
+}
+
+function conteudoLocalIgualAoRemoto(textoRemoto) {
+    try {
+        return conteudoSemMetadados(JSON.parse(textoRemoto)) === conteudoSemMetadados(montarPayloadDadosPrivados());
+    } catch (err) {
+        return false;
+    }
+}
+
+function dadosLocaisSemPresencas() {
+    return !dadosIniciais.some(i => i && i.presencas && Object.keys(i.presencas).length > 0);
+}
+
+// Retorna 'criado' | 'carregado' | 'igual' | 'local'
+async function resolverDiferencaNuvemAutomatico(remotoJaLido = null) {
+    const remoto = remotoJaLido || await lerArquivoGithub();
+
+    if (!remoto.existe) {
+        ultimoShaNuvem = null;
+        if (dadosLocaisVazios()) return 'igual';
+        await gravarArquivoGithub();
+        return 'criado';
+    }
+
+    const nuncaSincronizou = !ultimoShaNuvem;
+    if (dadosLocaisVazios() || (nuncaSincronizou && dadosLocaisSemPresencas())) {
+        aplicarRemotoNoNavegador(remoto);
+        return 'carregado';
+    }
+
+    if (conteudoLocalIgualAoRemoto(remoto.conteudo)) {
+        ultimoShaNuvem = remoto.sha;
+        alteracoesNaoEnviadas = false;
+        conflitoNuvem = false;
+        ultimoErroNuvem = '';
+        salvarEstadoSync();
+        return 'igual';
+    }
+
+    // Versão local prevalece
+    guardarCopiaSeguranca('GitHub antes de ser substituído', remoto.conteudo);
+    ultimoShaNuvem = remoto.sha;
+    conflitoNuvem = false;
+    await gravarArquivoGithub();
+    return 'local';
+}
+
+function textoStatusResolucao(resultado) {
+    const h = horaAtualCurta();
+    switch (resultado) {
+        case 'carregado': return `GitHub: atualizado às ${h}`;
+        case 'igual': return `GitHub: em dia (${h})`;
+        default: return `GitHub: sincronizado às ${h}`;
+    }
+}
+
+let timerNovaTentativaNuvem = null;
+function agendarNovaTentativaNuvem() {
+    if (timerNovaTentativaNuvem) return;
+    timerNovaTentativaNuvem = setTimeout(() => {
+        timerNovaTentativaNuvem = null;
+        verificarAtualizacaoRemota();
+    }, 20000);
+}
+
 async function enviarBackupNuvem() {
     if (!nuvemConfigurada()) {
         atualizarStatusNuvem('offline');
@@ -404,9 +507,17 @@ async function enviarBackupNuvem() {
         return true;
     } catch (err) {
         if (err && err.conflito) {
-            conflitoNuvem = true;
-            ultimoErroNuvem = err.message;
-            atualizarStatusNuvem('error', 'GitHub: conflito — clique em "Sincronizar GitHub"');
+            try {
+                const resultado = await resolverDiferencaNuvemAutomatico();
+                backupPendenteOffline = false;
+                ultimoErroNuvem = '';
+                atualizarStatusNuvem('synced', textoStatusResolucao(resultado));
+                return true;
+            } catch (err2) {
+                // Falha temporária (rede, concorrência): tenta de novo sozinho em alguns segundos
+                tratarErroNuvem(err2, 'nova tentativa em instantes');
+                agendarNovaTentativaNuvem();
+            }
         } else {
             tratarErroNuvem(err, 'falha no envio');
         }
@@ -507,55 +618,23 @@ async function verificarAtualizacaoRemota() {
             aplicarRemotoNoNavegador(remoto);
             return;
         }
-        conflitoNuvem = true;
-        atualizarStatusNuvem('error', 'GitHub: conflito — clique em "Sincronizar GitHub"');
-        alert('O GitHub tem uma versão diferente da deste navegador.\n\nNada foi sobrescrito. Clique em "Sincronizar GitHub" para escolher qual versão manter.');
+        // Diferença detectada: resolve automaticamente (sem perguntar)
+        const resultado = await resolverDiferencaNuvemAutomatico(remoto);
+        atualizarStatusNuvem('synced', textoStatusResolucao(resultado));
     } catch (err) {
         tratarErroNuvem(err, 'falha ao verificar');
+        if (!(err instanceof ErroGithub) || err.status >= 500 || err.status === 409 || err.status === 422) agendarNovaTentativaNuvem();
     }
 }
 
 async function resolverConflitoNuvem() {
-    const baixar = confirm('O GitHub tem uma versão diferente da deste navegador.\n\nOK = CARREGAR a versão do GitHub aqui (recomendado; descarta o que ainda não foi enviado deste navegador).\nCancelar = manter os dados deste navegador.');
-    if (baixar) {
-        await buscarBackupNuvem(false);
-        return;
-    }
-    const sobrescrever = confirm('Deseja então SOBRESCREVER o arquivo do GitHub com os dados deste navegador?\n\nA versão anterior continua disponível no histórico de commits do repositório.\n\nOK = sobrescrever. Cancelar = não fazer nada.');
-    if (!sobrescrever) return;
+    // Mantido por compatibilidade: agora a decisão é automática (ver resolverDiferencaNuvemAutomatico)
     try {
-        const remoto = await lerArquivoGithub();
-        ultimoShaNuvem = remoto.existe ? remoto.sha : null;
-        conflitoNuvem = false;
-        if (remoto.existe && dadosLocaisVazios()) {
-            alert('Os dados deste navegador estão vazios; o envio foi bloqueado.');
-            conflitoNuvem = true;
-            return;
-        }
-        // Sem SHA o envio recusaria; aqui o usuário autorizou explicitamente
-        const conteudo = JSON.stringify(montarPayloadDadosPrivados(), null, 2);
-        const corpo = {
-            message: `Backup manual (sobrescrito pelo usuário) ${new Date().toISOString()}`,
-            content: textoParaBase64(conteudo)
-        };
-        const branch = String(config.githubBranch || '').trim();
-        if (branch) corpo.branch = branch;
-        if (ultimoShaNuvem) corpo.sha = ultimoShaNuvem;
-        const resp = await fetch(montarUrlConteudoGithub(false), {
-            method: 'PUT',
-            headers: cabecalhosGithub({ 'Content-Type': 'application/json' }),
-            body: JSON.stringify(corpo)
-        });
-        if (!resp.ok) throw new ErroGithub(resp.status);
-        const resultado = await resp.json();
-        ultimoShaNuvem = resultado?.content?.sha || null;
-        alteracoesNaoEnviadas = false;
-        salvarEstadoSync();
-        atualizarStatusNuvem('synced', `GitHub: salvo às ${horaAtualCurta()}`);
+        const resultado = await resolverDiferencaNuvemAutomatico();
+        atualizarStatusNuvem('synced', textoStatusResolucao(resultado));
     } catch (err) {
-        conflitoNuvem = true;
-        tratarErroNuvem(err, 'falha no envio');
-        alert(`Não foi possível enviar para o GitHub.\n\n${ultimoErroNuvem}`);
+        tratarErroNuvem(err, 'falha na sincronização');
+        alert(`Não foi possível sincronizar com o GitHub.\n\n${ultimoErroNuvem}`);
     }
 }
 
@@ -710,16 +789,72 @@ function paginaAtualEstaCompleta() {
     return datas.length === 12 && datas.every(Boolean) && tiposReuniao.length === 12 && tiposReuniao.every(Boolean);
 }
 
+// ---- Visão de smartphone: mostra 3 datas por vez dentro da página de 12 colunas ----
+// Os dados continuam em páginas de 12 datas (nada muda no arquivo/GitHub);
+// apenas a exibição é "fatiada" em 4 grupos de 3 colunas.
+const COLUNAS_MOBILE = 3;
+let janelaMobile = null;
+
+function ehVisaoMobile() {
+    return window.matchMedia('(max-width: 700px)').matches;
+}
+
+function grupoMobileTemDatas(grupo) {
+    return datas.slice(grupo * COLUNAS_MOBILE, (grupo + 1) * COLUNAS_MOBILE).some(Boolean);
+}
+
+function grupoMobileCompleto(grupo) {
+    const fatia = datas.slice(grupo * COLUNAS_MOBILE, (grupo + 1) * COLUNAS_MOBILE);
+    return fatia.length === COLUNAS_MOBILE && fatia.every(Boolean);
+}
+
+function garantirJanelaMobile() {
+    const ultimoGrupo = 12 / COLUNAS_MOBILE - 1;
+    if (janelaMobile === null) {
+        // Ao abrir, mostra o grupo da data mais recente da página
+        let ultima = -1;
+        datas.forEach((d, i) => { if (d) ultima = i; });
+        janelaMobile = Math.floor(Math.max(0, ultima) / COLUNAS_MOBILE);
+    }
+    janelaMobile = Math.max(0, Math.min(janelaMobile, ultimoGrupo));
+}
+
+function podeAvancarNaPaginaMobile() {
+    const ultimoGrupo = 12 / COLUNAS_MOBILE - 1;
+    return janelaMobile < ultimoGrupo && (grupoMobileTemDatas(janelaMobile + 1) || grupoMobileCompleto(janelaMobile));
+}
+
 function atualizarNavegacaoPaginas() {
     const esquerda = document.getElementById('navPageLeft');
     const direita = document.getElementById('navPageRight');
-    if (esquerda) esquerda.style.visibility = paginaAtual > 0 ? 'visible' : 'hidden';
-    if (direita) direita.style.visibility = (paginaAtual < config.paginas.length - 1 || paginaAtualEstaCompleta()) ? 'visible' : 'hidden';
+    const podeIrProximaPagina = paginaAtual < config.paginas.length - 1 || paginaAtualEstaCompleta();
+    let mostrarEsquerda = paginaAtual > 0;
+    let mostrarDireita = podeIrProximaPagina;
+
+    const tabela = document.getElementById('tabelaPresenca');
+    if (ehVisaoMobile()) {
+        garantirJanelaMobile();
+        if (tabela) tabela.dataset.janela = String(janelaMobile);
+        mostrarEsquerda = janelaMobile > 0 || paginaAtual > 0;
+        mostrarDireita = podeAvancarNaPaginaMobile() || (janelaMobile === 12 / COLUNAS_MOBILE - 1 && podeIrProximaPagina);
+    } else if (tabela) {
+        delete tabela.dataset.janela;
+    }
+
+    if (esquerda) esquerda.style.visibility = mostrarEsquerda ? 'visible' : 'hidden';
+    if (direita) direita.style.visibility = mostrarDireita ? 'visible' : 'hidden';
     const indicador = document.getElementById('pageIndicator');
     if (indicador) indicador.textContent = `Página ${paginaAtual + 1}`;
 }
 
 function navegarPagina(direcao) {
+    // Smartphone: as setas primeiro percorrem os grupos de 3 datas da página
+    if (ehVisaoMobile()) {
+        garantirJanelaMobile();
+        if (direcao > 0 && podeAvancarNaPaginaMobile()) { janelaMobile++; atualizarNavegacaoPaginas(); return; }
+        if (direcao < 0 && janelaMobile > 0) { janelaMobile--; atualizarNavegacaoPaginas(); return; }
+        if (direcao > 0 && janelaMobile < 12 / COLUNAS_MOBILE - 1) return;
+    }
     salvarPaginaAtualNaConfig();
     const destino = paginaAtual + direcao;
     if (destino < 0) return;
@@ -729,6 +864,7 @@ function navegarPagina(direcao) {
     }
     paginaAtual = destino;
     config.paginaAtual = paginaAtual;
+    janelaMobile = direcao > 0 ? 0 : 12 / COLUNAS_MOBILE - 1;
     recalcularEstruturaTabela();
     salvarNoNavegador({ agendarNuvem: false });
 }
@@ -876,18 +1012,12 @@ async function salvarConfiguracao() {
             return;
         }
 
-        // Já existe backup que este navegador não conhece: o padrão é CARREGAR, nunca sobrescrever.
-        const temDadosLocais = !dadosLocaisVazios();
-        const aviso = temDadosLocais
-            ? 'Já existe um backup no GitHub e este navegador também tem dados.\n\nOK = CARREGAR o backup do GitHub aqui (substitui os dados deste navegador).\nCancelar = não alterar nada (a sincronização automática fica pausada).'
-            : 'Já existe um backup no GitHub.\n\nOK = carregar os dados do GitHub neste navegador.\nCancelar = não alterar nada.';
-        if (confirm(aviso)) {
-            aplicarRemotoNoNavegador(remoto);
-            alert('Dados carregados do GitHub com sucesso!');
-        } else {
-            conflitoNuvem = true;
-            atualizarStatusNuvem('error', 'GitHub: pausado — clique em "Sincronizar GitHub"');
-        }
+        // Já existe backup que este navegador não conhece: decide automaticamente (sem perguntar)
+        const resultado = await resolverDiferencaNuvemAutomatico(remoto);
+        atualizarStatusNuvem('synced', textoStatusResolucao(resultado));
+        alert(resultado === 'carregado'
+            ? 'Dados carregados do GitHub com sucesso!'
+            : 'Conexão com o GitHub OK. Dados sincronizados.');
     } catch (err) {
         tratarErroNuvem(err, 'falha na conexão');
         alert(`Não foi possível acessar o GitHub.\n\n${ultimoErroNuvem}`);
@@ -2799,8 +2929,211 @@ function limparColunasInteiras() {
     atualizarBarraAcoesColunas();
 }
 
+
+// ---------------------------------------------------------------------
+// Compartilhar lista em PDF (smartphone)
+// Gera o mesmo conteúdo que seria impresso (página atual, 12 datas) em um PDF
+// criado no próprio aparelho, sem bibliotecas externas, e abre o menu de
+// compartilhamento do sistema (WhatsApp, e-mail, etc.).
+// ---------------------------------------------------------------------
+function pdfTexto(s) {
+    const mapa = { '—': '\x97', '–': '\x96', '…': '\x85', '•': '\x95', '“': '\x93', '”': '\x94', '‘': '\x91', '’': '\x92' };
+    return String(s == null ? '' : s)
+        .replace(/[—–…•“”‘’]/g, c => mapa[c])
+        .replace(/[^\x20-\xFF]/g, '?')
+        .replace(/[\\()]/g, '\\$&');
+}
+
+function pdfCor(css, padrao) {
+    const m = String(css || '').match(/rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)(?:[,\s/]+([\d.]+))?/);
+    if (!m) return padrao || null;
+    if (m[4] !== undefined && parseFloat(m[4]) === 0) return padrao || null;
+    return [m[1], m[2], m[3]].map(v => (Number(v) / 255).toFixed(3));
+}
+
+function pdfLarguraTexto(texto, tamanho, negrito) {
+    return String(texto).length * tamanho * (negrito ? 0.56 : 0.52);
+}
+
+function pdfAjustar(texto, larguraMax, tamanho, negrito) {
+    let t = String(texto || '').replace(/\s+/g, ' ').trim();
+    if (pdfLarguraTexto(t, tamanho, negrito) <= larguraMax) return t;
+    while (t.length > 1 && pdfLarguraTexto(t + '...', tamanho, negrito) > larguraMax) t = t.slice(0, -1);
+    return t.trimEnd() + '...';
+}
+
+function gerarPdfLista() {
+    const LARG = 842, ALT = 595, M = 22;
+    const POR_PAGINA = 44; // mesma capacidade da impressão em A4 horizontal
+    const wNum = 22, wPerc = 48, wNome = 170;
+    const wData = (LARG - 2 * M - wNum - wNome - wPerc) / 12;
+    const altCab = 26, topoConteudo = 34;
+    const altLinha = (ALT - 2 * M - topoConteudo - altCab) / POR_PAGINA;
+    const baseLinha = tam => altLinha / 2 + tam * 0.35; // centraliza o texto na linha
+
+    // Lê o conteúdo diretamente da tabela (todas as 12 colunas, inclusive as ocultas no celular)
+    const titulo = (document.getElementById('tituloPrincipal')?.textContent || 'Lista de Presença').trim();
+    const cabecalhos = [...document.querySelectorAll('#cabecalhoDatas th.date-col')].slice(0, 12).map(th => ({
+        data: (th.querySelector('span')?.textContent || '').trim(),
+        tipo: (th.querySelector('.type-col')?.textContent || '').trim().replace(/^---$/, '')
+    }));
+    while (cabecalhos.length < 12) cabecalhos.push({ data: '', tipo: '' });
+
+    const linhas = [...document.querySelectorAll('#corpoTabela tr')].map(tr => {
+        const tds = [...tr.children];
+        const estilo = td => td ? getComputedStyle(td) : null;
+        return {
+            num: tds[0]?.textContent.trim() || '',
+            nome: tds[1]?.textContent.trim() || '',
+            celulas: tds.slice(2, 14).map(td => ({
+                texto: td.textContent.trim(),
+                fundo: pdfCor(estilo(td)?.backgroundColor),
+                cor: pdfCor(estilo(td)?.color, ['0.118', '0.161', '0.231'])
+            })),
+            perc: tds[14]?.textContent.trim() || ''
+        };
+    });
+
+    const porPagina = POR_PAGINA;
+    const grupos = [];
+    for (let i = 0; i < Math.max(1, linhas.length); i += porPagina) grupos.push(linhas.slice(i, i + porPagina));
+
+    const paginasPdf = grupos.map((grupo, indice) => {
+        const c = [];
+        const texto = (x, yBase, s, tam, negrito, cor, alinhamento, largura) => {
+            const t = pdfTexto(s);
+            if (!t) return;
+            let xx = x;
+            const lw = pdfLarguraTexto(s, tam, negrito);
+            if (alinhamento === 'c') xx = x + (largura - lw) / 2;
+            c.push(`BT /${negrito ? 'F2' : 'F1'} ${tam} Tf ${(cor || ['0.118', '0.161', '0.231']).join(' ')} rg ${xx.toFixed(2)} ${yBase.toFixed(2)} Td (${t}) Tj ET`);
+        };
+        const retangulo = (x, yTopo, w, h, fundo, borda) => {
+            if (fundo) c.push(`${fundo.join(' ')} rg ${x.toFixed(2)} ${(yTopo - h).toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re f`);
+            if (borda) c.push(`0.80 0.84 0.88 RG 0.5 w ${x.toFixed(2)} ${(yTopo - h).toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re S`);
+        };
+
+        // Título
+        texto(M, ALT - M - 11, titulo, 12, true, ['0.31', '0.275', '0.898'], 'c', LARG - 2 * M);
+        texto(M, ALT - M - 22, `Página ${paginaAtual + 1}` + (grupos.length > 1 ? ` (${indice + 1}/${grupos.length})` : ''), 7, false, ['0.39', '0.45', '0.55'], 'c', LARG - 2 * M);
+
+        // Cabeçalho da tabela
+        let y = ALT - M - topoConteudo;
+        let x = M;
+        const cinza = ['0.945', '0.961', '0.976'];
+        retangulo(x, y, wNum, altCab, cinza, true); texto(x, y - 16, '#', 7, true, ['0.39', '0.45', '0.55'], 'c', wNum); x += wNum;
+        retangulo(x, y, wNome, altCab, cinza, true); texto(x + 5, y - 16, 'Nome', 7.5, true, ['0.39', '0.45', '0.55']); x += wNome;
+        cabecalhos.forEach(h => {
+            retangulo(x, y, wData, altCab, cinza, true);
+            texto(x, y - 10, h.data || '---', 7, true, null, 'c', wData);
+            texto(x, y - 20, pdfAjustar(h.tipo, wData - 4, 6.5, true), 6.5, true, ['0.2', '0.25', '0.33'], 'c', wData);
+            x += wData;
+        });
+        retangulo(x, y, wPerc, altCab, cinza, true); texto(x, y - 16, 'Presença', 7, true, ['0.39', '0.45', '0.55'], 'c', wPerc);
+        y -= altCab;
+
+        // Linhas
+        grupo.forEach(l => {
+            x = M;
+            retangulo(x, y, wNum, altLinha, null, true); texto(x, y - baseLinha(6.5), l.num, 6.5, false, ['0.58', '0.64', '0.72'], 'c', wNum); x += wNum;
+            retangulo(x, y, wNome, altLinha, null, true); texto(x + 5, y - baseLinha(7.5), pdfAjustar(l.nome, wNome - 10, 7.5, false), 7.5, false); x += wNome;
+            l.celulas.forEach(cel => {
+                retangulo(x, y, wData, altLinha, cel.fundo, true);
+                texto(x, y - baseLinha(7.5), cel.texto, 7.5, true, cel.cor, 'c', wData);
+                x += wData;
+            });
+            retangulo(x, y, wPerc, altLinha, ['0.973', '0.98', '0.988'], true);
+            texto(x, y - baseLinha(7.5), l.perc, 7.5, true, ['0.31', '0.275', '0.898'], 'c', wPerc);
+            y -= altLinha;
+        });
+        return c.join('\n');
+    });
+
+    // Monta o arquivo PDF (objetos: 1 catálogo, 2 páginas, 3-4 fontes, depois página+conteúdo)
+    const objetos = [];
+    const nPag = paginasPdf.length;
+    objetos[1] = '<< /Type /Catalog /Pages 2 0 R >>';
+    objetos[2] = `<< /Type /Pages /Kids [${paginasPdf.map((_, i) => `${5 + i * 2} 0 R`).join(' ')}] /Count ${nPag} >>`;
+    objetos[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
+    objetos[4] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>';
+    paginasPdf.forEach((conteudo, i) => {
+        objetos[5 + i * 2] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${LARG} ${ALT}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${6 + i * 2} 0 R >>`;
+        objetos[6 + i * 2] = `<< /Length ${conteudo.length} >>\nstream\n${conteudo}\nendstream`;
+    });
+    let pdf = '%PDF-1.4\n';
+    const offsets = [];
+    for (let i = 1; i < objetos.length; i++) {
+        offsets[i] = pdf.length;
+        pdf += `${i} 0 obj\n${objetos[i]}\nendobj\n`;
+    }
+    const xref = pdf.length;
+    pdf += `xref\n0 ${objetos.length}\n0000000000 65535 f \n`;
+    for (let i = 1; i < objetos.length; i++) pdf += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+    pdf += `trailer\n<< /Size ${objetos.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+
+    const bytes = new Uint8Array(pdf.length);
+    for (let i = 0; i < pdf.length; i++) bytes[i] = pdf.charCodeAt(i) & 0xFF;
+    return bytes;
+}
+
+async function compartilharListaPdf() {
+    const titulo = (document.getElementById('tituloPrincipal')?.textContent || 'Lista de Presença').trim();
+    const nomeArquivo = `${titulo.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'lista-presenca'}-pagina-${paginaAtual + 1}.pdf`;
+    let arquivo;
+    try {
+        arquivo = new File([gerarPdfLista()], nomeArquivo, { type: 'application/pdf' });
+    } catch (erro) {
+        console.error('Falha ao gerar o PDF:', erro);
+        alert('Não foi possível gerar o PDF.');
+        return;
+    }
+
+    try {
+        if (navigator.canShare && navigator.canShare({ files: [arquivo] })) {
+            await navigator.share({ files: [arquivo], title: titulo });
+            return;
+        }
+    } catch (erro) {
+        if (erro && erro.name === 'AbortError') return; // usuário fechou o menu de compartilhar
+        console.warn('Compartilhamento indisponível, baixando o arquivo:', erro);
+    }
+
+    // Alternativa: navegador sem suporte a compartilhar arquivos → baixa o PDF
+    const url = URL.createObjectURL(arquivo);
+    const a = document.createElement('a');
+    a.href = url; a.download = nomeArquivo;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    alert('Este navegador não permite compartilhar arquivos diretamente. O PDF foi baixado; abra-o e compartilhe pelo seu aplicativo de arquivos.');
+}
+
+// Menu recolhível (smartphone): mostra só o essencial até o usuário pedir as ações
+function alternarMenuMobile(forcarAberto) {
+    const painel = document.getElementById('toolbarActions');
+    const btn = document.getElementById('btnMenuMobile');
+    if (!painel || !btn) return;
+    const abrir = typeof forcarAberto === 'boolean' ? forcarAberto : !painel.classList.contains('aberto');
+    painel.classList.toggle('aberto', abrir);
+    btn.setAttribute('aria-expanded', String(abrir));
+    const rotulo = document.getElementById('rotuloMenuMobile');
+    if (rotulo) rotulo.textContent = abrir ? 'Fechar' : 'Menu';
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     atualizarBarraAcoesColunas();
+
+    // Ao escolher uma ação no menu do celular, recolhe o menu para liberar a tela
+    const painel = document.getElementById('toolbarActions');
+    if (painel) {
+        painel.addEventListener('click', (e) => {
+            if (e.target.closest('button, label.btn')) alternarMenuMobile(false);
+        });
+    }
+    // Ao voltar para uma tela larga, o menu volta ao normal
+    window.matchMedia('(min-width: 701px)').addEventListener('change', (ev) => {
+        if (ev.matches) alternarMenuMobile(false);
+        atualizarNavegacaoPaginas();
+    });
 });
 
 window.addEventListener('online', () => {
