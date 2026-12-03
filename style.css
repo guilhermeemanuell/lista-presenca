@@ -136,7 +136,8 @@ thead tr:first-child th { top: 0; }
 }
 
 .header-top-title {
-    display: inline-flex;
+    display: flex;
+    width: 100%;
     align-items: center;
     justify-content: center;
     gap: 12px;
@@ -150,12 +151,15 @@ thead tr:first-child th { top: 0; }
 #btnSelecionarColunas.btn-primary { color: white !important; }
 
 .page-indicator {
-    font-size: 11px;
+    order: 99;
+    flex: 0 0 100%;
+    text-align: center;
+    font-size: 12.5px;
     font-weight: 600;
     color: var(--text-muted);
-    background: rgba(255,255,255,0.65);
-    border-radius: 10px;
-    padding: 3px 8px;
+    text-transform: none;
+    letter-spacing: 0;
+    margin-top: -6px;
 }
 
 .btn-nav {
@@ -657,7 +661,7 @@ button, .btn, td.editable, th.date-col, .menu-item { touch-action: manipulation;
     .toolbar-actions .so-desktop { display: none !important; }
     .toolbar-actions .so-mobile { display: inline-flex !important; }
     .btn-edit-title { display: none; }
-    .page-indicator { display: none; }
+    .page-indicator { font-size: 11px; margin-top: -4px; }
 
     /* Cabeçalho da tabela */
     .header-top-content { padding: 8px 48px; position: relative; width: 100%; }

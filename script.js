@@ -66,7 +66,7 @@ const paletaCores = [
     { fundo: "#ccfbf1", texto: "#134e4a", bolinha: "#0d9488" }
 ];
 
-const VERSAO_APP = '2026-12-03.5';
+const VERSAO_APP = '2026-12-03.6';
 
 function registrarServiceWorker() {
     if (!('serviceWorker' in navigator) || !(location.protocol === 'https:' || location.hostname === 'localhost')) return;
@@ -831,14 +831,40 @@ function podeAvancarNaPaginaMobile() {
     return janelaMobile < ultimoGrupo && (grupoMobileTemDatas(janelaMobile + 1) || grupoMobileCompleto(janelaMobile));
 }
 
-// Ano exibido no cabeçalho: o maior ano entre as datas da página (26 -> 2026; 26 e 27 -> 2027).
-// Sem nenhuma data válida na página, mantém "Página N".
-function obterAnoDaPaginaAtual() {
-    const anos = (datas || [])
+// Período exibido abaixo do título, a partir dos meses das datas da página:
+//  - um ano só:       "Junho a Novembro de 2026" (ou "Junho de 2026" se for um mês só)
+//  - anos diferentes: último mês cadastrado de cada ano, ex.: "Dezembro de 2026 a Fevereiro de 2027"
+// Sem nenhuma data válida na página, devolve texto vazio.
+const NOMES_MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+
+function obterPeriodoDaPagina() {
+    const itens = (datas || [])
         .map(d => converterDataTabela(d))
         .filter(Boolean)
-        .map(d => d.getFullYear());
-    return anos.length ? Math.max(...anos) : null;
+        .map(d => ({ ano: d.getFullYear(), mes: d.getMonth() }));
+    if (!itens.length) return '';
+
+    const anos = [...new Set(itens.map(i => i.ano))].sort((x, y) => x - y);
+    const mesesDoAno = ano => itens.filter(i => i.ano === ano).map(i => i.mes);
+
+    if (anos.length === 1) {
+        const meses = mesesDoAno(anos[0]);
+        const primeiro = Math.min(...meses);
+        const ultimo = Math.max(...meses);
+        return primeiro === ultimo
+            ? `${NOMES_MESES[primeiro]} de ${anos[0]}`
+            : `${NOMES_MESES[primeiro]} a ${NOMES_MESES[ultimo]} de ${anos[0]}`;
+    }
+
+    const anoInicial = anos[0];
+    const anoFinal = anos[anos.length - 1];
+    const mesInicial = Math.max(...mesesDoAno(anoInicial));
+    const mesFinal = Math.max(...mesesDoAno(anoFinal));
+    return `${NOMES_MESES[mesInicial]} de ${anoInicial} a ${NOMES_MESES[mesFinal]} de ${anoFinal}`;
+}
+
+function textoPeriodoOuPagina() {
+    return obterPeriodoDaPagina() || `Página ${paginaAtual + 1}`;
 }
 
 // ---- Impressão: "ANO (01/02)" em cada folha ----
@@ -849,9 +875,14 @@ function navegadorSuportaNumeracaoNaMargem() {
     return Boolean(m) && Number(m[1]) >= 131; // Chrome/Edge 131+ suportam @page margin boxes
 }
 
+function escaparTextoCss(texto) {
+    return String(texto).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/[\r\n]+/g, ' ');
+}
+
 function prepararImpressao() {
-    const ano = obterAnoDaPaginaAtual();
-    if (!ano || !navegadorSuportaNumeracaoNaMargem()) return;
+    if (!navegadorSuportaNumeracaoNaMargem()) return;
+    const titulo = ((config.tituloBase || '').trim() || 'Lista de Presença').toLocaleUpperCase('pt-BR');
+    const periodo = textoPeriodoOuPagina();
     let estilo = document.getElementById('estiloImpressaoNumeracao');
     if (!estilo) {
         estilo = document.createElement('style');
@@ -860,15 +891,22 @@ function prepararImpressao() {
     }
     estilo.textContent = `
         @page {
-            margin-top: 13mm;
+            margin-top: 22mm;
             @top-center {
-                content: "${ano} (" counter(page, decimal-leading-zero) "/" counter(pages, decimal-leading-zero) ")";
-                font: 700 14px Inter, Arial, sans-serif;
-                color: #4338ca;
+                content: "${escaparTextoCss(titulo)}" "\\A" "${escaparTextoCss(periodo)} (" counter(page, decimal-leading-zero) "/" counter(pages, decimal-leading-zero) ")";
+                white-space: pre;
+                text-align: center;
                 vertical-align: middle;
+                font: 700 14px/1.4 Inter, Arial, sans-serif;
+                color: #4338ca;
+                width: 100%;
+                background: #e0e7ff;
+                background-clip: padding-box;
+                border: 1px solid #cbd5e1;
+                border-top: 6mm solid #fff;
             }
         }
-        @media print { #pageIndicator { display: none !important; } }
+        @media print { thead tr:first-child { display: none !important; } }
     `;
 }
 
@@ -899,10 +937,7 @@ function atualizarNavegacaoPaginas() {
     if (esquerda) esquerda.style.visibility = mostrarEsquerda ? 'visible' : 'hidden';
     if (direita) direita.style.visibility = mostrarDireita ? 'visible' : 'hidden';
     const indicador = document.getElementById('pageIndicator');
-    if (indicador) {
-        const ano = obterAnoDaPaginaAtual();
-        indicador.textContent = ano ? String(ano) : `Página ${paginaAtual + 1}`;
-    }
+    if (indicador) indicador.textContent = textoPeriodoOuPagina();
 }
 
 function navegarPagina(direcao) {
