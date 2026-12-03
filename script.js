@@ -66,7 +66,7 @@ const paletaCores = [
     { fundo: "#ccfbf1", texto: "#134e4a", bolinha: "#0d9488" }
 ];
 
-const VERSAO_APP = '2026-12-03.4';
+const VERSAO_APP = '2026-12-03.5';
 
 function registrarServiceWorker() {
     if (!('serviceWorker' in navigator) || !(location.protocol === 'https:' || location.hostname === 'localhost')) return;
@@ -831,6 +831,54 @@ function podeAvancarNaPaginaMobile() {
     return janelaMobile < ultimoGrupo && (grupoMobileTemDatas(janelaMobile + 1) || grupoMobileCompleto(janelaMobile));
 }
 
+// Ano exibido no cabeçalho: o maior ano entre as datas da página (26 -> 2026; 26 e 27 -> 2027).
+// Sem nenhuma data válida na página, mantém "Página N".
+function obterAnoDaPaginaAtual() {
+    const anos = (datas || [])
+        .map(d => converterDataTabela(d))
+        .filter(Boolean)
+        .map(d => d.getFullYear());
+    return anos.length ? Math.max(...anos) : null;
+}
+
+// ---- Impressão: "ANO (01/02)" em cada folha ----
+// O cabeçalho da tabela se repete nas folhas, mas um texto repetido não consegue mudar de número;
+// por isso o ano e a numeração vão para a margem superior da folha (contadores de página do navegador).
+function navegadorSuportaNumeracaoNaMargem() {
+    const m = /Chrome\/(\d+)/.exec(navigator.userAgent);
+    return Boolean(m) && Number(m[1]) >= 131; // Chrome/Edge 131+ suportam @page margin boxes
+}
+
+function prepararImpressao() {
+    const ano = obterAnoDaPaginaAtual();
+    if (!ano || !navegadorSuportaNumeracaoNaMargem()) return;
+    let estilo = document.getElementById('estiloImpressaoNumeracao');
+    if (!estilo) {
+        estilo = document.createElement('style');
+        estilo.id = 'estiloImpressaoNumeracao';
+        document.head.appendChild(estilo);
+    }
+    estilo.textContent = `
+        @page {
+            margin-top: 13mm;
+            @top-center {
+                content: "${ano} (" counter(page, decimal-leading-zero) "/" counter(pages, decimal-leading-zero) ")";
+                font: 700 14px Inter, Arial, sans-serif;
+                color: #4338ca;
+                vertical-align: middle;
+            }
+        }
+        @media print { #pageIndicator { display: none !important; } }
+    `;
+}
+
+function finalizarImpressao() {
+    const estilo = document.getElementById('estiloImpressaoNumeracao');
+    if (estilo) estilo.remove();
+}
+window.addEventListener('beforeprint', prepararImpressao);
+window.addEventListener('afterprint', finalizarImpressao);
+
 function atualizarNavegacaoPaginas() {
     const esquerda = document.getElementById('navPageLeft');
     const direita = document.getElementById('navPageRight');
@@ -851,7 +899,10 @@ function atualizarNavegacaoPaginas() {
     if (esquerda) esquerda.style.visibility = mostrarEsquerda ? 'visible' : 'hidden';
     if (direita) direita.style.visibility = mostrarDireita ? 'visible' : 'hidden';
     const indicador = document.getElementById('pageIndicator');
-    if (indicador) indicador.textContent = `Página ${paginaAtual + 1}`;
+    if (indicador) {
+        const ano = obterAnoDaPaginaAtual();
+        indicador.textContent = ano ? String(ano) : `Página ${paginaAtual + 1}`;
+    }
 }
 
 function navegarPagina(direcao) {
@@ -1487,6 +1538,7 @@ function renderizarTabela() {
         const tdNome = document.createElement('td');
         tdNome.className = "nome-cell";
         tdNome.textContent = irmao.nome;
+        tdNome.title = irmao.nome;
         tr.appendChild(tdNome);
 
         for (let colIndex = 0; colIndex < 12; colIndex++) {

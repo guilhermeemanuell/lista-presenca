@@ -532,7 +532,7 @@ body.modo-selecao-colunas th.date-col { cursor: pointer; }
     .table-container { max-height: none; overflow: visible; }
     table { min-width: 0; width: 100%; }
     #cabecalhoDatas th:nth-child(1), #corpoTabela td:nth-child(1) { width: 36px; min-width: 36px; max-width: 36px; }
-    #cabecalhoDatas th:nth-child(2), #corpoTabela td:nth-child(2) { left: 36px; width: 190px; min-width: 190px; max-width: 190px; }
+    #cabecalhoDatas th:nth-child(2), #corpoTabela td:nth-child(2) { left: 36px; width: 235px; min-width: 235px; max-width: 235px; }
     .date-col { width: 72px; min-width: 72px; padding-left: 6px; padding-right: 6px; font-size: 11px; }
     thead th { padding: 6px; font-size: 10px; }
     .header-top-content { padding: 8px; }
@@ -796,3 +796,6 @@ button, .btn, td.editable, th.date-col, .menu-item { touch-action: manipulation;
     tfoot { display: table-footer-group; }
     tr { break-inside: avoid; page-break-inside: avoid; }
 }
+
+/* Nomes: 14px e negrito em toda a aplicação */
+#corpoTabela td.nome-cell { font-size: 14px; font-weight: 700; color: #334155; }
