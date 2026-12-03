@@ -66,7 +66,7 @@ const paletaCores = [
     { fundo: "#ccfbf1", texto: "#134e4a", bolinha: "#0d9488" }
 ];
 
-const VERSAO_APP = '2026-12-03.1';
+const VERSAO_APP = '2026-12-03.3';
 
 function registrarServiceWorker() {
     if (!('serviceWorker' in navigator) || !(location.protocol === 'https:' || location.hostname === 'localhost')) return;
@@ -109,24 +109,31 @@ let envioPendente = false;
 let backupPendenteOffline = false;
 let ultimoErroNuvem = '';
 
+// O indicador do GitHub é apenas uma bolinha:
+//   verde = sincronizado | amarelo piscando = conectando/enviando | vermelho = não sincronizado
+// O texto detalhado fica no "title" (toque/pausa do mouse) e no aria-label (leitores de tela).
 function atualizarStatusNuvem(estado, textoCustomizado = null) {
     const el = document.getElementById('statusNuvem');
     if (!el) return;
     el.classList.remove('cloud-offline', 'cloud-syncing', 'cloud-synced', 'cloud-error');
+    let texto;
     if (estado === 'syncing') {
         el.classList.add('cloud-syncing');
-        el.textContent = textoCustomizado || 'GitHub: sincronizando...';
+        texto = textoCustomizado || 'GitHub: sincronizando...';
     } else if (estado === 'synced') {
         el.classList.add('cloud-synced');
-        el.textContent = textoCustomizado || 'GitHub: sincronizado';
+        texto = textoCustomizado || 'GitHub: sincronizado';
     } else if (estado === 'error') {
         el.classList.add('cloud-error');
-        el.textContent = textoCustomizado || 'GitHub: erro ao sincronizar';
+        texto = textoCustomizado || 'GitHub: erro ao sincronizar';
+        if (ultimoErroNuvem) texto += ` — ${ultimoErroNuvem}`;
     } else {
         el.classList.add('cloud-offline');
-        el.textContent = textoCustomizado || 'GitHub: não configurado';
+        texto = textoCustomizado || 'GitHub: não configurado';
     }
-    el.title = estado === 'error' ? ultimoErroNuvem : '';
+    el.title = texto;
+    el.setAttribute('aria-label', texto);
+    el.setAttribute('aria-busy', estado === 'syncing' ? 'true' : 'false');
 }
 
 function carregarChavesNuvemLocais() {
@@ -2965,7 +2972,7 @@ function pdfAjustar(texto, larguraMax, tamanho, negrito) {
 function gerarPdfLista() {
     const LARG = 842, ALT = 595, M = 22;
     const POR_PAGINA = 44; // mesma capacidade da impressão em A4 horizontal
-    const wNum = 22, wPerc = 48, wNome = 170;
+    const wNum = 20, wPerc = 44, wNome = 190;
     const wData = (LARG - 2 * M - wNum - wNome - wPerc) / 12;
     const altCab = 26, topoConteudo = 34;
     const altLinha = (ALT - 2 * M - topoConteudo - altCab) / POR_PAGINA;
@@ -3014,36 +3021,36 @@ function gerarPdfLista() {
         };
 
         // Título
-        texto(M, ALT - M - 11, titulo, 12, true, ['0.31', '0.275', '0.898'], 'c', LARG - 2 * M);
+        texto(M, ALT - M - 11, titulo, 10, false, ['0.31', '0.275', '0.898'], 'c', LARG - 2 * M);
         texto(M, ALT - M - 22, `Página ${paginaAtual + 1}` + (grupos.length > 1 ? ` (${indice + 1}/${grupos.length})` : ''), 7, false, ['0.39', '0.45', '0.55'], 'c', LARG - 2 * M);
 
         // Cabeçalho da tabela
         let y = ALT - M - topoConteudo;
         let x = M;
         const cinza = ['0.945', '0.961', '0.976'];
-        retangulo(x, y, wNum, altCab, cinza, true); texto(x, y - 16, '#', 7, true, ['0.39', '0.45', '0.55'], 'c', wNum); x += wNum;
-        retangulo(x, y, wNome, altCab, cinza, true); texto(x + 5, y - 16, 'Nome', 7.5, true, ['0.39', '0.45', '0.55']); x += wNome;
+        retangulo(x, y, wNum, altCab, cinza, true); texto(x, y - 16, '#', 8, false, ['0.39', '0.45', '0.55'], 'c', wNum); x += wNum;
+        retangulo(x, y, wNome, altCab, cinza, true); texto(x + 5, y - 16, 'Nome', 8, false, ['0.39', '0.45', '0.55']); x += wNome;
         cabecalhos.forEach(h => {
             retangulo(x, y, wData, altCab, cinza, true);
-            texto(x, y - 10, h.data || '---', 7, true, null, 'c', wData);
-            texto(x, y - 20, pdfAjustar(h.tipo, wData - 4, 6.5, true), 6.5, true, ['0.2', '0.25', '0.33'], 'c', wData);
+            texto(x, y - 10, h.data || '---', 8, false, null, 'c', wData);
+            texto(x, y - 20, pdfAjustar(h.tipo, wData - 4, 7, false), 7, false, ['0.2', '0.25', '0.33'], 'c', wData);
             x += wData;
         });
-        retangulo(x, y, wPerc, altCab, cinza, true); texto(x, y - 16, 'Presença', 7, true, ['0.39', '0.45', '0.55'], 'c', wPerc);
+        retangulo(x, y, wPerc, altCab, cinza, true); texto(x, y - 16, 'Presença', 7.5, false, ['0.39', '0.45', '0.55'], 'c', wPerc);
         y -= altCab;
 
         // Linhas
         grupo.forEach(l => {
             x = M;
             retangulo(x, y, wNum, altLinha, null, true); texto(x, y - baseLinha(6.5), l.num, 6.5, false, ['0.58', '0.64', '0.72'], 'c', wNum); x += wNum;
-            retangulo(x, y, wNome, altLinha, null, true); texto(x + 5, y - baseLinha(7.5), pdfAjustar(l.nome, wNome - 10, 7.5, false), 7.5, false); x += wNome;
+            retangulo(x, y, wNome, altLinha, null, true); texto(x + 5, y - baseLinha(9), pdfAjustar(l.nome, wNome - 10, 9, true), 9, true); x += wNome; /* somente o nome em negrito */
             l.celulas.forEach(cel => {
                 retangulo(x, y, wData, altLinha, cel.fundo, true);
-                texto(x, y - baseLinha(7.5), cel.texto, 7.5, true, cel.cor, 'c', wData);
+                texto(x, y - baseLinha(9), cel.texto, 9, false, cel.cor, 'c', wData);
                 x += wData;
             });
             retangulo(x, y, wPerc, altLinha, ['0.973', '0.98', '0.988'], true);
-            texto(x, y - baseLinha(7.5), l.perc, 7.5, true, ['0.31', '0.275', '0.898'], 'c', wPerc);
+            texto(x, y - baseLinha(9), l.perc, 9, false, ['0.31', '0.275', '0.898'], 'c', wPerc);
             y -= altLinha;
         });
         return c.join('\n');

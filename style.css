@@ -63,15 +63,25 @@ body {
     display: flex; align-items: center; gap: var(--space-1);
 }
 
-.cloud-status {
-    display: inline-flex; align-items: center; gap: 6px;
-    padding: 6px 12px; border-radius: 999px; font-weight: 600; font-size: 12px;
-    border: 1px solid transparent;
+/* Indicador do GitHub: só uma bolinha */
+.cloud-dot {
+    position: relative; flex: 0 0 auto; width: 32px; height: 32px; padding: 0;
+    border: none; background: transparent; cursor: pointer; border-radius: 50%;
 }
-.cloud-offline { background: #f1f5f9; color: #475569; border-color: #e2e8f0; }
-.cloud-syncing { background: #fef3c7; color: #92400e; border-color: #fde68a; }
-.cloud-synced { background: #dcfce7; color: #166534; border-color: #bbf7d0; }
-.cloud-error { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
+.cloud-dot::before {
+    content: ''; position: absolute; top: 50%; left: 50%; width: 16px; height: 16px;
+    margin: -8px 0 0 -8px; border-radius: 50%;
+    background: var(--cor-status, #ef4444);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--cor-status, #ef4444) 25%, transparent);
+    transition: background 0.25s ease;
+}
+.cloud-dot:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.cloud-synced  { --cor-status: #22c55e; }   /* verde: sincronizado */
+.cloud-syncing { --cor-status: #eab308; }   /* amarelo: conectando */
+.cloud-syncing::before { animation: piscarStatus 0.9s ease-in-out infinite; }
+.cloud-error, .cloud-offline { --cor-status: #ef4444; } /* vermelho: não sincronizado */
+@keyframes piscarStatus { 0%, 100% { opacity: 1; } 50% { opacity: 0.2; } }
+@media (prefers-reduced-motion: reduce) { .cloud-syncing::before { animation-duration: 2s; } }
 
 /* Container da Tabela */
 .table-container {
@@ -639,7 +649,7 @@ button, .btn, td.editable, th.date-col, .menu-item { touch-action: manipulation;
     .toolbar { padding: 8px; gap: 8px; margin-bottom: 8px; justify-content: space-between; }
     .btn-menu-mobile { display: inline-flex; order: 1; }
     .toolbar .instruction { order: 2; margin-left: auto; min-width: 0; }
-    .toolbar .cloud-status { font-size: 11.5px; padding: 6px 10px; max-width: 100%; white-space: normal; text-align: center; }
+    .cloud-dot { width: 44px; height: 44px; }
     .toolbar-actions { order: 3; display: none; width: 100%; grid-template-columns: repeat(3, 1fr); gap: 8px; }
     .toolbar-actions.aberto { display: grid; }
     .toolbar-actions .btn { width: 100%; justify-content: center; white-space: normal; text-align: center; line-height: 1.2; padding: 0 6px; gap: 6px; }
@@ -675,7 +685,7 @@ button, .btn, td.editable, th.date-col, .menu-item { touch-action: manipulation;
 
     /* Coluna de percentual rola junto com a tabela (libera espaço na tela pequena) */
     td.percentual { position: static; box-shadow: none; width: 14%; min-width: 0; padding: 4px 2px; }
-    #cabecalhoDatas th:last-child { position: static; right: auto; width: 14% !important; min-width: 0 !important; font-size: 9px; padding: 6px 2px; letter-spacing: 0; }
+    #cabecalhoDatas th:last-child { position: sticky; right: auto; width: 14% !important; min-width: 0 !important; font-size: 9px; padding: 6px 2px; letter-spacing: 0; }
 
     /* Janela de 3 datas: a página tem 12 colunas (filhos 3 a 14); só o grupo escolhido aparece */
     #tabelaPresenca[data-janela="0"] #cabecalhoDatas th:nth-child(n+6):nth-child(-n+14),
@@ -761,4 +771,8 @@ button, .btn, td.editable, th.date-col, .menu-item { touch-action: manipulation;
     .toolbar-actions { display: none !important; }
     #cabecalhoDatas th:nth-child(1), #corpoTabela td:nth-child(1) { display: table-cell !important; }
     .header-top-content { position: static !important; width: auto !important; }
+
+    /* Página de impressão: fonte 12 em tudo e negrito somente no nome */
+    table, table * { font-size: 12px !important; font-weight: 400 !important; }
+    #corpoTabela td:nth-child(2) { font-weight: 700 !important; }
 }
